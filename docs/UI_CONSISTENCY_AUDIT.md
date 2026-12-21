@@ -37,4 +37,5 @@ Severity means: P0 = app-blocking or critical accessibility/correctness; P1 = ma
 ## Validation
 
 - Source review and git diff --check with CRLF-aware whitespace handling; no local Android build was run.
-- Screenshot-based visual validation is pending: this session exposes no Android emulator or screenshot-sandbox interface. The GitHub Actions build can validate compilation/tests and provide an APK artifact, but does not itself produce UI screenshots.
+- GitHub Actions run 50891977784 on beta commit 7a09032 passed unit tests, release APK build, and artifact upload. Release-note generation and publishing were skipped.
+- Screenshot-based visual validation is pending: this session exposes no Android emulator or screenshot-sandbox interface. The CI build validates compilation/tests and provides an APK artifact, but does not produce UI screenshots.
