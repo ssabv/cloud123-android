@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -201,7 +202,7 @@ private fun DeviceCard(device: DeviceItem, onKick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(
                     device.name,
-                    fontSize = 17.sp,
+                    fontSize = FontSize.titleCompact,
                     lineHeight = 24.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MiuixTheme.colorScheme.onSurface,
@@ -223,7 +224,7 @@ private fun DeviceCard(device: DeviceItem, onKick: () -> Unit) {
             if (device.isCurrent) {
                 Text(
                     "当前设备",
-                    fontSize = 13.sp,
+                    fontSize = FontSize.footnote,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier
                         .clip(RoundedCornerShape(Radius.pill))
@@ -333,7 +334,7 @@ internal fun DevicesContent(
                     }
                 }
                 else -> LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().navigationBarsPadding(),
                     contentPadding = PaddingValues(start = Space.md, end = Space.md, top = Space.xs, bottom = Space.xxl),
                     verticalArrangement = Arrangement.spacedBy(Space.sm),
                 ) {

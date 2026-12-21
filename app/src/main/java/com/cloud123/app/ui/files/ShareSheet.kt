@@ -328,7 +328,7 @@ internal fun ColumnScope.ShareSheetContent(
     Spacer(Modifier.height(Space.xs))
     Text(
         text = "123云盘 · 分享",
-        fontSize = 11.sp,
+        fontSize = FontSize.micro,
         color = MiuixTheme.colorScheme.onSurfaceVariantActions,
         modifier = Modifier.align(Alignment.CenterHorizontally),
     )

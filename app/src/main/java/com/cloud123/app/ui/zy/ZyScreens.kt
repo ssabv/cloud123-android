@@ -1,6 +1,7 @@
 package com.cloud123.app.ui.zy
 
 import com.cloud123.app.ui.theme.MiuixSymbols
+import com.cloud123.app.ui.theme.FontSize
 import androidx.compose.ui.text.style.TextOverflow
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -34,6 +35,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import com.cloud123.app.ui.components.PageScaffold
 import com.cloud123.app.ui.components.FullScreenLayer
 import com.cloud123.app.ui.components.PageIconButton
+import com.cloud123.app.ui.components.CloudSearch
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -54,7 +56,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -298,7 +299,7 @@ private fun FilmShares(film: Film, close: () -> Unit) {
                     Text(row.title.ifBlank { film.title }, color = colors.onSurface, fontWeight = FontWeight.Bold)
                     if (row.detail.isNotEmpty()) Text(row.detail, color = colors.primary)
                     if (row.note.isNotEmpty()) Text(row.note, color = colors.onSurface, fontSize = 14.sp)
-                    Text(listOf(row.author, row.date, row.points).filter { it.isNotBlank() }.joinToString(" · "), color = colors.onSurfaceVariantSummary, fontSize = 13.sp)
+                    Text(listOf(row.author, row.date, row.points).filter { it.isNotBlank() }.joinToString(" · "), color = colors.onSurfaceVariantSummary, fontSize = FontSize.footnote)
                     val id = row.id to target
                     Button(
                         onClick = { if (id in pending) transfer(row) else confirm = row },
@@ -394,16 +395,13 @@ internal fun ColumnScope.ZySearchContent(
     val colors = MiuixTheme.colorScheme
     val keyboard = LocalSoftwareKeyboardController.current
     val search: () -> Unit = { if (keyword.isNotBlank()) { onSearch(); keyboard?.hide() } }
-    TextField(
-        value = keyword,
-        onValueChange = onKeyword,
-        modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
-        trailingIcon = { IconButton(search) { Icon(MiuixSymbols.search, "搜索") } },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { search() }),
+    CloudSearch(
+        query = keyword,
+        onQueryChange = onKeyword,
         label = "搜索臻影站点的影片",
-        useLabelAsPlaceholder = false,
+        onSearch = { search() },
+        onSearchAction = search,
+        horizontalInset = 0.dp,
     )
     Spacer(Modifier.height(14.dp))
     if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -455,7 +453,7 @@ internal fun ZySettingsContent(
 
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             memberPane()
-            Text("123 云盘与臻影分别登录。切换云盘账号时请核对网页登录的臻影账号。", fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
+            Text("123 云盘与臻影分别登录。切换云盘账号时请核对网页登录的臻影账号。", fontSize = FontSize.footnote, color = colors.onSurfaceVariantSummary)
             HorizontalDivider()
             Text("转存", color = colors.onSurface, fontWeight = FontWeight.Bold)
             Button(
@@ -466,7 +464,7 @@ internal fun ZySettingsContent(
             Text("投稿默认值", color = colors.onSurface, fontWeight = FontWeight.Bold)
             ZyChoice("投稿方式", listOf("自动", "半自动"), listOf(if (semi) "半自动" else "自动")) { onSemi(it == "半自动") }
             Text(if (semi) "选择影片，核对资源标签后投稿。" else "匹配到唯一影片时自动填写，提交前可修改。",
-                color = colors.onSurfaceVariantSummary, fontSize = 13.sp)
+                color = colors.onSurfaceVariantSummary, fontSize = FontSize.footnote)
             Points(points, onPoints)
             ZyChoice("更新状态", ZyDraft.statuses, listOf(status)) { onStatus(it) }
             TextField(

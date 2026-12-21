@@ -627,7 +627,7 @@ private fun EmptyTransfer(title: String, subtitle: String, icon: androidx.compos
                     .size(84.dp)
                     .clip(CircleShape)
                     .background(MiuixTheme.colorScheme.surface)
-                    .border(0.5.dp, MiuixTheme.colorScheme.dividerLine, CircleShape),
+                    .border(Control.hairline, MiuixTheme.colorScheme.dividerLine, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

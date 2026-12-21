@@ -13,6 +13,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.foundation.layout.PaddingValues
 import com.cloud123.app.ui.components.SeekSlider
 import com.cloud123.app.ui.components.FullScreenLayer
+import com.cloud123.app.ui.theme.FontSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -257,11 +258,7 @@ internal fun AudioContent(
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(
-                onClick = onClose,
-                modifier = Modifier.size(36.dp),
-                backgroundColor = MiuixTheme.colorScheme.windowDimming.copy(alpha = 0.4f),
-            ) {
+            PreviewOverlayButton(onClick = onClose) {
                 Icon(
                     imageVector = MiuixSymbols.close1,
                     contentDescription = "关闭",
@@ -280,11 +277,7 @@ internal fun AudioContent(
             )
             if (onDownload != null) {
                 Spacer(Modifier.width(10.dp))
-                IconButton(
-                    onClick = onDownload,
-                    modifier = Modifier.size(36.dp),
-                    backgroundColor = MiuixTheme.colorScheme.windowDimming.copy(alpha = 0.4f),
-                ) {
+                PreviewOverlayButton(onClick = onDownload) {
                     Icon(
                         imageVector = MiuixSymbols.download,
                         contentDescription = "下载",
@@ -344,7 +337,7 @@ internal fun AudioControls(
         Text(
             text = tags.title.ifBlank { file.name },
             color = MiuixTheme.colorScheme.onPrimary,
-            fontSize = 17.sp,
+            fontSize = FontSize.titleCompact,
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
             maxLines = 2,
@@ -354,14 +347,14 @@ internal fun AudioControls(
         val subtitle = listOf(tags.artist, tags.album, tags.year).filter { it.isNotBlank() }.joinToString(" · ")
         if (subtitle.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
-            Text(subtitle, color = MiuixTheme.colorScheme.onPrimary.copy(alpha = 0.7f), fontSize = 13.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, color = MiuixTheme.colorScheme.onPrimary.copy(alpha = 0.7f), fontSize = FontSize.footnote, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(28.dp))
         if (playerError.isNotEmpty()) {
             Text(
                 text = playerError,
                 color = MiuixTheme.colorScheme.onPrimary.copy(alpha = 0.7f),
-                fontSize = 13.sp,
+                fontSize = FontSize.footnote,
                 textAlign = TextAlign.Center,
             )
         } else {
@@ -373,9 +366,9 @@ internal fun AudioControls(
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(Modifier.fillMaxWidth()) {
-                Text(formatAudioTime(if (dragging) dragValue.toLong() else position), color = MiuixTheme.colorScheme.onPrimary.copy(alpha = 0.7f), fontSize = 11.sp)
+                Text(formatAudioTime(if (dragging) dragValue.toLong() else position), color = MiuixTheme.colorScheme.onPrimary.copy(alpha = 0.7f), fontSize = FontSize.micro)
                 Spacer(Modifier.weight(1f))
-                Text(formatAudioTime(duration), color = MiuixTheme.colorScheme.onPrimary.copy(alpha = 0.7f), fontSize = 11.sp)
+                Text(formatAudioTime(duration), color = MiuixTheme.colorScheme.onPrimary.copy(alpha = 0.7f), fontSize = FontSize.micro)
             }
         }
 

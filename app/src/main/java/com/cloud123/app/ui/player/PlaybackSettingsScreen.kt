@@ -112,7 +112,7 @@ private fun InfoRow(text: String) {
     Text(
         text,
         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        fontSize = 11.sp,
+        fontSize = FontSize.micro,
         modifier = Modifier.padding(horizontal = Space.md, vertical = Space.sm),
     )
 }

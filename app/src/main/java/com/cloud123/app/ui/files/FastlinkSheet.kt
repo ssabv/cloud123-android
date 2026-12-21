@@ -321,7 +321,7 @@ internal fun ColumnScope.FastlinkSheetContent(
                             )
                             Text(
                                 if (!item.copyable) "失败" else "已生成",
-                                fontSize = 11.sp,
+                                fontSize = FontSize.micro,
                                 color = if (!item.copyable) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.primary,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(Radius.pill))

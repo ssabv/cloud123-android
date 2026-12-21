@@ -289,7 +289,7 @@ fun OrganizeCategoryRulesScreen(
                                         .background(MiuixTheme.colorScheme.secondaryContainer),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text("${index + 1}", fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                                    Text("${index + 1}", fontSize = FontSize.micro, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                                 }
                                 Spacer(Modifier.width(Space.sm))
                                 Column(Modifier.weight(1f)) {
@@ -498,7 +498,7 @@ private fun CategoryEditor(
                                 minWidth = 0.dp,
                                 minHeight = 32.dp,
                             ) {
-                                Text(label, fontSize = 11.sp, color = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface)
+                                Text(label, fontSize = FontSize.micro, color = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface)
                             }
                         }
                     }

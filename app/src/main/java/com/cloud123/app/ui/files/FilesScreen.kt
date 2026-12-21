@@ -1378,7 +1378,7 @@ fun FilesScreen(
                     onClose = close,
                     onDownload = { download(file) },
                 )
-                PreviewKind.PDF -> PdfPreviewDialog(file = file, onClose = close)
+                PreviewKind.PDF -> PdfPreviewDialog(file = file, onClose = close, onDownload = { download(file) })
                 PreviewKind.TEXT -> TextPreviewDialog(file = file, onClose = close, onDownload = { download(file) })
                 PreviewKind.OFFICE -> OfficePreviewDialog(file = file, onClose = close, onDownload = { download(file) })
                 else -> Unit

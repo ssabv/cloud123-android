@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cloud123.app.ui.theme.FontSize
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.basic.Text
@@ -53,7 +54,7 @@ internal fun PublicDisclosureDialog(
                 Text(
                     text = body,
                     modifier = Modifier.verticalScroll(rememberScrollState()),
-                    fontSize = 13.sp,
+                    fontSize = FontSize.footnote,
                     lineHeight = 20.sp,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )

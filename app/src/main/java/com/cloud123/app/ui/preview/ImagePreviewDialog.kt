@@ -138,13 +138,7 @@ fun ImagePreviewDialog(
 
 @Composable
 private fun CircleButton(onClick: () -> Unit, content: @Composable () -> Unit) {
-    IconButton(
-        onClick = onClick,
-        modifier = Modifier.size(36.dp),
-        backgroundColor = MiuixTheme.colorScheme.windowDimming.copy(alpha = 0.4f),
-    ) {
-        content()
-    }
+    PreviewOverlayButton(onClick = onClick, content = content)
 }
 
 private fun fittedImagePanBounds(imageSize: IntSize, containerSize: IntSize, scale: Float): Offset {

@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.cloud123.app.data.zy.ZySite
 import com.cloud123.app.ui.theme.MiuixSymbols
+import com.cloud123.app.ui.theme.FontSize
 import kotlinx.coroutines.*
 import org.json.JSONArray
 import org.json.JSONObject
@@ -482,7 +483,7 @@ private fun ZyMemberLoginDialog(member: ZyMember) {
                 }
                 Column(Modifier.weight(1f)) {
                     Text("臻影官网登录", fontSize = 15.sp, color = colors.onSurfaceVariantSummary)
-                    Text("仅在臻影官网登录", fontSize = 11.sp, color = colors.onSurfaceVariantSummary)
+                    Text("仅在臻影官网登录", fontSize = FontSize.micro, color = colors.onSurfaceVariantSummary)
                 }
                 IconButton(
                     onClick = member::zoomOut,
@@ -564,7 +565,7 @@ private fun ZyMemberLoginDialog(member: ZyMember) {
                 },
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                 color = colors.onSurfaceVariantSummary,
-                fontSize = 11.sp,
+                fontSize = FontSize.micro,
                 maxLines = 1,
             )
         }

@@ -27,6 +27,7 @@ import com.cloud123.app.core.FileCategory
 import com.cloud123.app.data.MediaSourceRepository
 import com.cloud123.app.model.PanFile
 import com.cloud123.app.ui.theme.FontSize
+import com.cloud123.app.ui.theme.Control
 import com.cloud123.app.ui.theme.Space
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -250,7 +251,7 @@ internal fun MediaFactsContent(
             facts.forEachIndexed { index, fact ->
                 DetailRow(fact.label, fact.value, maxLines = 2)
                 if (index < facts.lastIndex) {
-                    HorizontalDivider(thickness = 0.5.dp, color = MiuixTheme.colorScheme.dividerLine)
+                    HorizontalDivider(thickness = Control.hairline, color = MiuixTheme.colorScheme.dividerLine)
                 }
             }
             if (loading) {

@@ -415,7 +415,14 @@ internal fun SafeBoxContent(
             }
             when {
                 state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("加载中…", fontSize = FontSize.sub, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(26.dp),
+                        strokeWidth = 2.dp,
+                        colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                            foregroundColor = MiuixTheme.colorScheme.primary,
+                        ),
+                        size = 26.dp,
+                    )
                 }
                 state.error.isNotBlank() && state.files.isEmpty() -> Box(
                     Modifier.fillMaxSize(), contentAlignment = Alignment.Center,

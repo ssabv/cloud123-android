@@ -18,6 +18,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.ui.graphics.Color
 import com.cloud123.app.ui.components.PageIconButton
 import com.cloud123.app.ui.components.PageScaffold
+import com.cloud123.app.ui.components.FolderIcon
+import com.cloud123.app.ui.theme.Control
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -226,12 +228,8 @@ internal fun FolderPickerContent(
                         title = folder.name,
                         endActions = { if (selected) Text("已选", style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantActions, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         startAction = {
-                            Icon(
-                                MiuixSymbols.folder,
-                                contentDescription = null,
-                                tint = colors.primary,
-                                modifier = Modifier.padding(end = Space.sm).size(26.dp),
-                            )
+                            FolderIcon(width = 26.dp)
+                            Spacer(Modifier.width(Space.sm))
                         },
                         onClick = { onPath(path + folder) },
                     )
@@ -239,8 +237,12 @@ internal fun FolderPickerContent(
             }
             item {
                 Column(
-                    Modifier.fillMaxWidth().padding(vertical = Space.md),
+                    Modifier.fillMaxWidth().then(
+                        if (folders.isEmpty()) Modifier.fillParentMaxHeight()
+                        else Modifier.padding(vertical = Space.md),
+                    ),
                     horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = if (folders.isEmpty()) Arrangement.Center else Arrangement.Top,
                 ) {
                     when {
                         loading -> CircularProgressIndicator(
@@ -273,13 +275,14 @@ internal fun FolderPickerContent(
         // 目录本身可随时选中；即使后续页正在读取或需要重试，也不阻塞选择当前层级。
         Box(Modifier.fillMaxWidth().padding(Space.md)) {
             val label = if (current.id == "0") "选择我的云盘根目录" else "选择当前目录"
-            TextButton(
-                text = label,
+            Button(
                 enabled = enabled,
                 onClick = pick,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-            )
+                modifier = Modifier.fillMaxWidth().height(Control.buttonHeight),
+                colors = ButtonDefaults.buttonColorsPrimary(),
+            ) {
+                Text(label, fontSize = FontSize.body, color = MiuixTheme.colorScheme.onPrimary)
+            }
         }
     }
 }

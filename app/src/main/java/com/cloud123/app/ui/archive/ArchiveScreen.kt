@@ -63,6 +63,7 @@ import com.cloud123.app.model.Crumb
 import com.cloud123.app.model.PanFile
 import com.cloud123.app.model.rootCrumb
 import com.cloud123.app.ui.components.FileTypeIcon
+import com.cloud123.app.ui.components.FolderIcon
 import com.cloud123.app.ui.files.MovePickerSheet
 import com.cloud123.app.ui.components.SelectionCheck
 import com.cloud123.app.ui.theme.Control
@@ -468,7 +469,10 @@ internal fun ArchiveContent(
                             ArrowPreference(
                                 title = node.name,
                                 summary = "文件夹 · ${node.children.size} 项",
-                                startAction = { Icon(MiuixSymbols.compress, null, Modifier.padding(end = Space.sm)) },
+                                startAction = {
+                                    FolderIcon(width = Control.listFileIcon)
+                                    Spacer(Modifier.width(Space.sm))
+                                },
                                 onClick = { onPath(path + node) },
                             )
                         } else {

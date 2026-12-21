@@ -254,7 +254,7 @@ fun BatchRenameScreen(
 
         if (presetOpen) {
         AppSheet(onDismiss = { presetOpen = false }) {
-            Text("重命名预设", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface,
+            Text("重命名预设", fontSize = FontSize.titleCompact, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(vertical = Space.xs))
             Text("点选后追加到规则链，可继续编辑或调整顺序。", fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
             Spacer(Modifier.height(Space.xs))
@@ -338,7 +338,7 @@ fun BatchRenameScreen(
 
     if (addOpen) {
             AppSheet(onDismiss = { addOpen = false }) {
-                Text("添加规则", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+                Text("添加规则", fontSize = FontSize.titleCompact, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
                 Spacer(Modifier.height(Space.sm))
                 RenameRuleType.entries.chunked(2).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
@@ -793,7 +793,7 @@ internal fun RuleEditorContent(
 ) {
     var draft by draftState
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(if (isNew) "添加规则" else "编辑规则", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+        Text(if (isNew) "添加规则" else "编辑规则", fontSize = FontSize.titleCompact, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
         Spacer(Modifier.weight(1f))
         Text(draft.type.label, fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
     }

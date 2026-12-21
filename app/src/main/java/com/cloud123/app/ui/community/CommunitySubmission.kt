@@ -45,6 +45,7 @@ import com.cloud123.app.data.zy.ZyPreferences
 import com.cloud123.app.model.PanFile
 import com.cloud123.app.ui.zy.ZyChoice
 import com.cloud123.app.ui.zy.ZyWindow
+import com.cloud123.app.ui.theme.FontSize
 import com.cloud123.app.ui.zy.canSubmit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -289,7 +290,7 @@ internal fun CommunitySubmission(fileId: String, original: PanFile?, initialLink
                 minWidth = 0.dp,
             )
             if (currentMetadata.shareUrl.isBlank()) {
-                Text("将为此文件夹复用或创建单文件分享链接。分享链接会包含在帖子正文中。", fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                Text("将为此文件夹复用或创建单文件分享链接。分享链接会包含在帖子正文中。", fontSize = FontSize.footnote, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 Button(
                     onClick = {
                         runStep("正在准备文件夹分享…") {
@@ -302,7 +303,7 @@ internal fun CommunitySubmission(fileId: String, original: PanFile?, initialLink
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("复用或创建分享") }
             } else {
-                Text(currentMetadata.shareUrl, fontSize = 13.sp, color = MiuixTheme.colorScheme.primary)
+                Text(currentMetadata.shareUrl, fontSize = FontSize.footnote, color = MiuixTheme.colorScheme.primary)
             }
 
             TextField(
@@ -347,9 +348,9 @@ internal fun CommunitySubmission(fileId: String, original: PanFile?, initialLink
             preview?.let {
                 Text("帖子标题", fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
                 Text(it.subject, color = MiuixTheme.colorScheme.primary)
-                Text("标签 ID：${it.tagIds.joinToString()}", fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                Text("标签 ID：${it.tagIds.joinToString()}", fontSize = FontSize.footnote, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
             }
-            if (message.isNotBlank()) Text(message, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 13.sp)
+            if (message.isNotBlank()) Text(message, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = FontSize.footnote)
             val missing = when {
                 !loggedIn -> "请先登录社区"
                 currentMetadata.shareUrl.isBlank() -> "请先准备分享链接"
@@ -357,7 +358,7 @@ internal fun CommunitySubmission(fileId: String, original: PanFile?, initialLink
                 currentVideoInfo.resolution.isBlank() || currentVideoInfo.source.isBlank() -> "请选择分辨率和资源渠道"
                 else -> ""
             }
-            Text(progress.ifBlank { missing }, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 13.sp)
+            Text(progress.ifBlank { missing }, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = FontSize.footnote)
             Button(
                 onClick = { confirm = true },
                 enabled = missing.isBlank() && !busy,

@@ -283,7 +283,7 @@ private fun MetaChip(text: String) {
         containerColor = MiuixTheme.colorScheme.secondaryContainer,
         contentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
     ) {
-        Text(text, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1, fontSize = 11.sp)
+        Text(text, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1, fontSize = FontSize.micro)
     }
 }
 
@@ -345,7 +345,7 @@ internal fun LineReader(lines: List<List<CodeToken>>) {
             ) {
                 Text(
                     text = "${index + 1}",
-                    fontSize = 11.sp,
+                    fontSize = FontSize.micro,
                     lineHeight = 20.sp,
                     fontFamily = FontFamily.Monospace,
                     color = MiuixTheme.colorScheme.onSurfaceVariantActions.copy(alpha = 0.7f),
@@ -355,7 +355,7 @@ internal fun LineReader(lines: List<List<CodeToken>>) {
                 Spacer(Modifier.width(Space.xs))
                 Text(
                     text = annotatedTokens(tokens, colors),
-                    fontSize = 13.sp,
+                    fontSize = FontSize.footnote,
                     lineHeight = 20.sp,
                     fontFamily = FontFamily.Monospace,
                     color = MiuixTheme.colorScheme.onSurface,
@@ -655,7 +655,7 @@ internal fun TreeContent(document: TreeDocument, expanded: MutableMap<String, Bo
                 )
                 Text(
                     text = node.label,
-                    fontSize = 13.sp,
+                    fontSize = FontSize.footnote,
                     fontFamily = FontFamily.Monospace,
                     color = if (hasChildren) MiuixTheme.colorScheme.onSurface else MiuixTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f, fill = false),
@@ -663,13 +663,13 @@ internal fun TreeContent(document: TreeDocument, expanded: MutableMap<String, Bo
                 if (node.value.isNotBlank() && !hasChildren) {
                     Text(
                         text = " = ",
-                        fontSize = 13.sp,
+                        fontSize = FontSize.footnote,
                         fontFamily = FontFamily.Monospace,
                         color = MiuixTheme.colorScheme.onSurfaceVariantActions,
                     )
                     Text(
                         text = node.value,
-                        fontSize = 13.sp,
+                        fontSize = FontSize.footnote,
                         fontFamily = FontFamily.Monospace,
                         color = treeValueColor(node.type),
                         modifier = Modifier.weight(1f),
@@ -679,7 +679,7 @@ internal fun TreeContent(document: TreeDocument, expanded: MutableMap<String, Bo
                 } else if (hasChildren) {
                     Text(
                         text = if (node.type == TreeValueType.ARRAY) "[${node.children.size}]" else "{${node.children.size}}",
-                        fontSize = 11.sp,
+                        fontSize = FontSize.micro,
                         color = MiuixTheme.colorScheme.onSurfaceVariantActions,
                         modifier = Modifier.padding(start = Space.xs),
                     )

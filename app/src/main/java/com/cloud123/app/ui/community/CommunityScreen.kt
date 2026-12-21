@@ -19,8 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,12 +34,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.IconButton
 import com.cloud123.app.core.ApiException
 import com.cloud123.app.data.parseSharedLink
 import com.cloud123.app.data.community.CommunityApi
@@ -63,6 +58,7 @@ import com.cloud123.app.data.community.shareKeyHash
 import com.cloud123.app.data.community.shouldClearDeadLink
 import com.cloud123.app.ui.components.PageIconButton
 import com.cloud123.app.ui.components.PageScaffold
+import com.cloud123.app.ui.components.CloudSearch
 import com.cloud123.app.ui.components.SelectionCheck
 import com.cloud123.app.ui.theme.FontSize
 import com.cloud123.app.ui.theme.MiuixSymbols
@@ -384,19 +380,15 @@ fun CommunityScreen(
                     ) { Text(if (loggedIn) "退出社区" else "社区登录") }
                 }
             } else {
-                TextField(
-                    value = query,
-                    onValueChange = {
+                CloudSearch(
+                    query = query,
+                    onQueryChange = {
                         query = it
                         onQueryChanged(it)
                     },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.xs),
-                    singleLine = true,
-                    trailingIcon = { IconButton(onClick = ::search) { Icon(MiuixSymbols.search, "搜索") } },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { search() }),
                     label = "搜索社区帖子",
-                    useLabelAsPlaceholder = false,
+                    onSearch = { search() },
+                    onSearchAction = { search() },
                 )
                 when {
                     searching -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }

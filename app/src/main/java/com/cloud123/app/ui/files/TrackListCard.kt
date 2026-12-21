@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cloud123.app.data.MediaMeta
 import com.cloud123.app.data.MediaTrack
+import com.cloud123.app.ui.theme.FontSize
 
 @Composable
 internal fun TrackListCard(meta: MediaMeta) {
@@ -64,6 +65,6 @@ internal fun TrackListCard(meta: MediaMeta) {
 private fun TrackLine(label: String, track: MediaTrack) {
     Column {
         Text(listOf(label, track.language, track.title).filter { it.isNotEmpty() }.joinToString(" · "), color = MiuixTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
-        Text(track.description, fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        Text(track.description, fontSize = FontSize.footnote, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
     }
 }

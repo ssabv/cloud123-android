@@ -978,11 +978,9 @@ internal fun FavoritesContent(
                 PageIconButton(onClick = onCreate) {
                     Icon(MiuixSymbols.addFolder, "新建分组", Modifier.size(23.dp))
                 }
-                Spacer(Modifier.width(24.dp))
                 PageIconButton(onClick = onShowFilters) {
                     Icon(MiuixSymbols.filter, "筛选", Modifier.size(23.dp))
                 }
-                Spacer(Modifier.width(24.dp))
                 Box {
                     PageIconButton(onClick = { onSortOpen(true) }) {
                         Icon(MiuixSymbols.sort1, "排序", Modifier.size(23.dp))

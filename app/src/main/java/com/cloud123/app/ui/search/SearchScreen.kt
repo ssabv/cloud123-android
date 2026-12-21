@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import com.cloud123.app.ui.components.PageMessage
 import com.cloud123.app.ui.theme.MiuixSymbols
 import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import com.cloud123.app.ui.files.SelectionTopBar
 import androidx.compose.foundation.layout.navigationBarsPadding
 import top.yukonga.miuix.kmp.basic.Text
@@ -893,7 +894,7 @@ private fun SearchHistory(
                             Spacer(Modifier.height(Space.xs))
                             Text(
                                 text = type.label,
-                                fontSize = 13.sp,
+                                fontSize = FontSize.footnote,
                                 color = color,
                                 maxLines = 1,
                             )
@@ -1116,6 +1117,11 @@ internal fun SearchContent(
                                 onActions(file)
                             }) else null,
                             selected = if (selectedIds.isEmpty()) null else file.id in selectedIds,
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = Space.md + Control.listFileIcon + Space.sm, end = Space.md),
+                            thickness = Control.hairline,
+                            color = MiuixTheme.colorScheme.dividerLine,
                         )
                     }
                     if (state.loading) {

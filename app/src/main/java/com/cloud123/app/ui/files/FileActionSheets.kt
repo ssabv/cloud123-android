@@ -942,7 +942,7 @@ internal fun ColumnScope.FileActionsContent(
         Column(Modifier.weight(1f)) {
             Text(
                 text = file.name,
-                fontSize = 17.sp,
+                fontSize = FontSize.titleCompact,
                 fontWeight = FontWeight.Medium,
                 color = MiuixTheme.colorScheme.onSurface,
                 maxLines = 2,

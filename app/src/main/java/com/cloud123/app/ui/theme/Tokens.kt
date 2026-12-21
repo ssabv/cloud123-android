@@ -60,11 +60,14 @@ object Control {
 object FontSize {
     val display = 26.sp
     val title = 20.sp
+    val titleCompact = 17.sp
     val headline = 16.sp
     val body = 16.sp
     val callout = 15.sp
     val sub = 14.sp
+    val footnote = 13.sp
     val caption = 12.sp
+    val micro = 11.sp
     val dockLabel = 10.sp
 }
 

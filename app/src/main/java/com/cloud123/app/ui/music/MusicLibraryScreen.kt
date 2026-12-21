@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.navigationBarsPadding
 import com.cloud123.app.ui.components.PageIconButton
 import com.cloud123.app.ui.components.PageScaffold
+import com.cloud123.app.ui.theme.FontSize
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -269,7 +270,7 @@ internal fun MusicLibraryContent(
             else -> {
                 if (scan?.truncated == true || (scan?.failures ?: 0) > 0) {
                     Text("仅显示部分结果 · ${scan?.failures} 个目录读取失败${if (scan?.truncated == true) " · 已达扫描上限" else ""}",
-                        Modifier.padding(horizontal = 18.dp), color = colors.error, fontSize = 13.sp)
+                        Modifier.padding(horizontal = 18.dp), color = colors.error, fontSize = FontSize.footnote)
                 }
                 if (selected.isEmpty()) TabRowWithContour(
                     tabs = listOf("歌曲", "专辑", "艺术家"),
@@ -299,7 +300,7 @@ internal fun MusicLibraryContent(
                             }
                         } else {
                             if (tab == 1) item(key = "album_header", contentType = "header") { Text("${entries.size} 张专辑 · 按目录归类", Modifier.padding(start = 18.dp),
-                                fontSize = 13.sp, color = colors.onSurfaceVariantSummary) }
+                                fontSize = FontSize.footnote, color = colors.onSurfaceVariantSummary) }
                             itemsIndexed(entries, key = { _, e -> e.key }, contentType = { _, _ -> "group" }) { _, entry ->
                                 val songs = entry.value
                                 val groupName = if (tab == 1) songs.first().album else entry.key

@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -248,7 +249,7 @@ internal fun PasswordSettingsContent(
         title = "设置密码",
         onBack = { if (!submitting) onClose() },
         scrollState = rememberScrollState(),
-        modifier = Modifier.imePadding(),
+        modifier = Modifier.navigationBarsPadding().imePadding(),
     ) {
 
         Column(
@@ -258,7 +259,7 @@ internal fun PasswordSettingsContent(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(Control.loginControlHeight)
+                    .height(Control.inputHeight)
                     .clip(RoundedCornerShape(Radius.xs))
                     .background(MiuixTheme.colorScheme.surface)
                     .padding(horizontal = Space.md),
@@ -321,7 +322,7 @@ internal fun PasswordSettingsContent(
 
             Button(
                 onClick = onSubmit,
-                modifier = Modifier.fillMaxWidth().height(Control.loginControlHeight),
+                modifier = Modifier.fillMaxWidth().height(Control.buttonHeight),
                 enabled = canSubmit,
                 colors = ButtonDefaults.buttonColorsPrimary(),
                 insideMargin = PaddingValues(0.dp),
@@ -342,7 +343,7 @@ internal fun PasswordSettingsContent(
                     }
                     Text(
                         if (submitting) "设置中…" else "设置",
-                        fontSize = FontSize.title,
+                        fontSize = FontSize.body,
                         fontWeight = FontWeight.Medium,
                         color = MiuixTheme.colorScheme.onPrimary,
                     )

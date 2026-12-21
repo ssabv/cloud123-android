@@ -7,6 +7,8 @@ import com.cloud123.app.data.ParsedFastlink
 import com.cloud123.app.data.SharedLinkInfo
 import com.cloud123.app.ui.components.PageMessage
 import com.cloud123.app.ui.components.SelectionCheck
+import com.cloud123.app.ui.components.FileTypeIcon
+import com.cloud123.app.ui.components.FolderIcon
 import com.cloud123.app.ui.theme.MiuixSymbols
 import top.yukonga.miuix.kmp.basic.BreadcrumbBar
 import top.yukonga.miuix.kmp.basic.BreadcrumbItem
@@ -667,7 +669,7 @@ fun SharedLinkScreen(onClose: () -> Unit, initialLink: String? = null) {
 
         if (pickerOpen) {
             AppSheet(onDismiss = { if (!saving) pickerOpen = false }, allowDismiss = !saving) {
-                Text(if (pickerForImport) "选择秒传导入位置" else "选择转存位置", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+                Text(if (pickerForImport) "选择秒传导入位置" else "选择转存位置", fontSize = FontSize.titleCompact, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
                 if (pickerForImport) {
                     parsedImport?.let { parsed ->
                         Spacer(Modifier.height(Space.xs))
@@ -749,7 +751,7 @@ fun SharedLinkScreen(onClose: () -> Unit, initialLink: String? = null) {
 
         if (generatedLink.isNotEmpty() || generatedUnavailableItems.isNotEmpty()) {
             AppSheet(onDismiss = { generatedLink = ""; generatedJson = ""; generatedUnavailableItems = emptyList() }, scrollable = true) {
-                Text(if (generatedLink.isNotEmpty()) "分享秒传已生成" else "无法生成秒传", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+                Text(if (generatedLink.isNotEmpty()) "分享秒传已生成" else "无法生成秒传", fontSize = FontSize.titleCompact, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
                 Spacer(Modifier.height(Space.sm))
                 Text("${generatedFileCount} 个文件可生成；${generatedMissingEtag} 个缺少可靠 etag/size", fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 if (generatedUnavailableItems.isNotEmpty()) {
@@ -819,12 +821,9 @@ private fun SharedFileRow(
         title = file.name,
         summary = if (file.isFolder) null else formatSharedSize(file.size),
         startAction = {
-            Icon(
-                imageVector = if (file.isFolder) MiuixSymbols.folder else MiuixSymbols.file,
-                contentDescription = null,
-                modifier = Modifier.padding(horizontal = Space.sm),
-                tint = if (file.isFolder) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
+            if (file.isFolder) FolderIcon(width = Control.listFileIcon)
+            else FileTypeIcon(fileName = file.name, size = Control.listFileIcon)
+            Spacer(Modifier.width(Space.sm))
         },
         endActions = { SelectionCheck(checked, onClick = onCheck) },
         onClick = { onOpen?.invoke() ?: onCheck() },
@@ -1054,7 +1053,7 @@ internal fun SharedLinkContent(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.lg),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text("请输入提取码", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+                    Text("请输入提取码", fontSize = FontSize.titleCompact, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
                     Spacer(Modifier.height(Space.sm))
                     TextField(
                         value = pwdInput,

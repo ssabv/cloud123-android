@@ -265,7 +265,7 @@ private fun XlsxReader(document: OfficeDocument.Xlsx) {
 private fun TableCell(text: String, width: Int, header: Boolean = false) {
     Text(
         text = text,
-        fontSize = 11.sp,
+        fontSize = FontSize.micro,
         lineHeight = 16.sp,
         fontWeight = if (header) FontWeight.Medium else FontWeight.Normal,
         color = if (header) MiuixTheme.colorScheme.onSurfaceVariantSummary else MiuixTheme.colorScheme.onSurface,

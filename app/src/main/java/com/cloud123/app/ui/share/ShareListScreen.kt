@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import com.cloud123.app.ui.components.CloudSearch
 import com.cloud123.app.ui.components.PageIconButton
 import com.cloud123.app.ui.components.PageScaffold
+import com.cloud123.app.ui.files.SelectionTopBar
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -652,46 +653,12 @@ internal fun androidx.compose.foundation.layout.BoxScope.ShareListContent(
         },
     ) {
         if (state.selecting) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Space.md, vertical = Space.sm)
-                    .height(Control.navBarHeight),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(
-                    text = "取消",
-                    onClick = onExitSelect,
-                    colors = ButtonDefaults.textButtonColors(
-                        color = Color.Transparent,
-                        textColor = MiuixTheme.colorScheme.primary,
-                        disabledColor = Color.Transparent,
-                    ),
-                    insideMargin = PaddingValues(Space.xs),
-                    minWidth = 0.dp,
-                    minHeight = 34.dp,
-                )
-                Text(
-                    text = "已选 ${state.selectedIds.size} 个",
-                    fontSize = FontSize.title,
-                    fontWeight = FontWeight.Medium,
-                    color = MiuixTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
-                TextButton(
-                    text = if (state.selectedIds.size >= state.records.size) "取消全选" else "全选",
-                    onClick = onSelectAll,
-                    colors = ButtonDefaults.textButtonColors(
-                        color = Color.Transparent,
-                        textColor = MiuixTheme.colorScheme.primary,
-                        disabledColor = Color.Transparent,
-                    ),
-                    insideMargin = PaddingValues(Space.xs),
-                    minWidth = 0.dp,
-                    minHeight = 34.dp,
-                )
-            }
+            SelectionTopBar(
+                count = state.selectedIds.size,
+                allSelected = state.records.isNotEmpty() && state.selectedIds.size >= state.records.size,
+                onClose = onExitSelect,
+                onToggleAll = onSelectAll,
+            )
         }
 
         if (!state.selecting) {
