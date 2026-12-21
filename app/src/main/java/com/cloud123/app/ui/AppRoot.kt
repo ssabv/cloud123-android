@@ -400,7 +400,7 @@ private fun MainScreen(onLogout: () -> Unit) {
                 .background(MiuixTheme.colorScheme.background),
         ) {
             when (overlay) {
-                "zy" -> com.cloud123.app.ui.zy.ZyScreen { overlay = "" }
+                "zy" -> com.cloud123.app.ui.zy.ZyScreen(onClose = { overlay = "" })
                 "community" -> CommunityScreen(
                     onClose = {
                         pendingCommunityQuery = ""
