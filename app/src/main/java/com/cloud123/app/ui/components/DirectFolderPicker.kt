@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -18,16 +19,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.cloud123.app.ui.theme.MiuixSymbols
 import java.io.File
 
 @Composable
@@ -56,8 +60,16 @@ internal fun DirectFolderPicker(
         loading = false
     }
 
-    OverlayDialog(show = true, title = title, onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    OverlayBottomSheet(
+        show = true,
+        onDismissRequest = onDismiss,
+        insideMargin = DpSize(16.dp, 16.dp),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(title, fontSize = 18.sp, color = MiuixTheme.colorScheme.onSurface)
             Row(Modifier.fillMaxWidth()) {
                 TextButton(
                     text = "上一级",
@@ -90,6 +102,14 @@ internal fun DirectFolderPicker(
                     BasicComponent(
                         title = child.name,
                         summary = child.path,
+                        startAction = {
+                            Icon(
+                                MiuixSymbols.folderFill,
+                                contentDescription = "文件夹",
+                                modifier = Modifier.padding(end = 12.dp),
+                                tint = MiuixTheme.colorScheme.primary,
+                            )
+                        },
                         onClick = { directory = child },
                     )
                 }

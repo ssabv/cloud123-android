@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.navigationBarsPadding
 import com.cloud123.app.ui.components.PageScaffold
 import com.cloud123.app.ui.components.FullScreenLayer
+import com.cloud123.app.ui.components.PageIconButton
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -66,11 +67,17 @@ import com.cloud123.app.ui.organize.OrganizeFolderPicker
 import kotlinx.coroutines.*
 
 @Composable
-internal fun ZyWindow(title: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun ZyWindow(
+    title: String,
+    close: () -> Unit,
+    actions: @Composable RowScope.() -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
     FullScreenLayer(onClose = close) {
         ZyPageContent(
             title = title,
             close = close,
+            actions = actions,
             content = content,
         )
     }
@@ -102,7 +109,23 @@ internal fun Points(value: String, update: (String) -> Unit) {
 }
 
 @Composable
-internal fun ZySettings(onClose: () -> Unit) {
+internal fun ZyScreen(onClose: () -> Unit, initialQuery: String = "") {
+    var showSettings by remember { mutableStateOf(false) }
+    var keyword by remember { mutableStateOf(initialQuery.trim()) }
+    if (showSettings) {
+        ZySettingsPage(onClose = { showSettings = false })
+    } else {
+        ZySearch(
+            keyword = keyword,
+            onKeyword = { keyword = it },
+            onClose = onClose,
+            onOpenSettings = { showSettings = true },
+        )
+    }
+}
+
+@Composable
+private fun ZySettingsPage(onClose: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { ZyPreferences(context) }
     var name by remember { mutableStateOf(prefs.name) }
@@ -112,7 +135,6 @@ internal fun ZySettings(onClose: () -> Unit) {
     var note by remember { mutableStateOf(prefs.note) }
     var semi by remember { mutableStateOf(prefs.semiAuto) }
     val member = remember { ZyMember() }
-    var search by remember { mutableStateOf(false) }
     BackHandler { if (picking) picking = false else onClose() }
     if (picking) {
         OrganizeFolderPicker("选择转存目录", { picking = false }) { id, title ->
@@ -127,7 +149,6 @@ internal fun ZySettings(onClose: () -> Unit) {
         note = note,
         semi = semi,
         onClose = onClose,
-        onSearch = { search = true },
         onPick = { picking = true },
         onSemi = { semi = it },
         onPoints = { points = it },
@@ -136,12 +157,15 @@ internal fun ZySettings(onClose: () -> Unit) {
         onSave = { prefs.save(points.toInt(), status, semi, note); onClose() },
         memberPane = { MemberPane(member) },
     )
-    if (search) ZySearch("") { search = false }
 }
 
 @Composable
-internal fun ZySearch(initial: String, onClose: () -> Unit) {
-    var keyword by remember { mutableStateOf(initial.trim()) }
+internal fun ZySearch(
+    keyword: String,
+    onKeyword: (String) -> Unit,
+    onClose: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
     var query by remember { mutableStateOf(keyword) }
     var attempt by remember { mutableIntStateOf(0) }
     var film by remember { mutableStateOf<Film?>(null) }
@@ -156,13 +180,21 @@ internal fun ZySearch(initial: String, onClose: () -> Unit) {
             if (results.isEmpty()) message = "没有找到相关影片"
         } catch (e: CancellationException) { throw e } catch (_: Exception) { message = "臻影搜索失败，请检查网络后重试" } finally { loading = false }
     }
-    ZyWindow("臻影搜索", onClose) {
+    ZyWindow(
+        title = "臻影搜索",
+        close = onClose,
+        actions = {
+            PageIconButton(onClick = onOpenSettings) {
+                Icon(MiuixSymbols.settings, "臻影设置", Modifier.size(23.dp))
+            }
+        },
+    ) {
         ZySearchContent(
             keyword = keyword,
             loading = loading,
             message = message,
             results = results,
-            onKeyword = { keyword = it.take(120) },
+            onKeyword = { onKeyword(it.take(120)) },
             onSearch = { query = keyword.trim(); attempt++ },
             onFilm = { film = it },
             itemFor = { result ->
@@ -334,12 +366,14 @@ private fun FilmShares(film: Film, close: () -> Unit) {
 internal fun ZyPageContent(
     title: String,
     close: () -> Unit,
+    actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     PageScaffold(
         title = title,
         onBack = close,
         modifier = Modifier.navigationBarsPadding().imePadding(),
+        actions = actions,
     ) {
 
         Column(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp), content = content)
@@ -404,7 +438,6 @@ internal fun ZySettingsContent(
     note: String,
     semi: Boolean,
     onClose: () -> Unit,
-    onSearch: () -> Unit,
     onPick: () -> Unit,
     onSemi: (Boolean) -> Unit,
     onPoints: (String) -> Unit,
@@ -418,15 +451,6 @@ internal fun ZySettingsContent(
         title = "臻影站点",
         onBack = onClose,
         modifier = Modifier.navigationBarsPadding().imePadding().padding(horizontal = 16.dp),
-        actions = {
-            TextButton(
-                text = "搜影片",
-                onClick = onSearch,
-                colors = ButtonDefaults.textButtonColors(color = Color.Transparent, textColor = MiuixTheme.colorScheme.primary),
-                insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                minWidth = 0.dp,
-            )
-        },
     ) {
 
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
