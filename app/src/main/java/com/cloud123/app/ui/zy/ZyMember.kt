@@ -414,7 +414,7 @@ internal class ZyMember {
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-internal fun MemberPane(member: ZyMember) {
+internal fun MemberPane(member: ZyMember, showActions: Boolean = true) {
     val colors = MiuixTheme.colorScheme
     DisposableEffect(member) {
         onDispose { member.disposePage() }
@@ -429,12 +429,14 @@ internal fun MemberPane(member: ZyMember) {
         }
     }
     if (!member.visible) {
-        MemberActions(
-            status = member.status, ready = member.ready, visible = false,
-            busy = member.busy || member.checking || member.loading,
-            onToggle = { member.visible = true },
-            onRefresh = { member.refresh() },
-        )
+        if (showActions) {
+            MemberActions(
+                status = member.status, ready = member.ready, visible = false,
+                busy = member.busy || member.checking || member.loading,
+                onToggle = { member.visible = true },
+                onRefresh = { member.refresh() },
+            )
+        }
         AndroidView(
             modifier = Modifier.size(1.dp),
             factory = { ctx -> obtainMemberPage(ctx, member) },

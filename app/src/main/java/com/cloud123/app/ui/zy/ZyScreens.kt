@@ -11,12 +11,10 @@ import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,7 +63,10 @@ import com.cloud123.app.data.SaveResultPending
 import com.cloud123.app.data.SharedLinkRef
 import com.cloud123.app.data.zy.*
 import com.cloud123.app.ui.organize.OrganizeFolderPicker
+import com.cloud123.app.ui.files.CloudFolderPickerSheet
 import kotlinx.coroutines.*
+
+private const val UNKNOWN_SAVE_TASK = "未知"
 
 @Composable
 internal fun ZyWindow(
@@ -231,56 +232,81 @@ internal fun ZySearch(
 @Composable
 private fun FilmShares(film: Film, close: () -> Unit) {
     val colors = MiuixTheme.colorScheme
-    val context = LocalContext.current
-    val prefs = remember { ZyPreferences(context) }
     val member = remember { ZyMember() }
     val scope = rememberCoroutineScope()
     var resources by remember { mutableStateOf<List<PanResource>>(emptyList()) }
     var message by remember { mutableStateOf("正在读取分享…") }
     var attempt by remember { mutableIntStateOf(0) }
-    var pick by remember { mutableStateOf(false) }
-    var target by remember { mutableStateOf(prefs.folder) }
-    var name by remember { mutableStateOf(prefs.name) }
-    var confirm by remember { mutableStateOf<PanResource?>(null) }
-    var saving by remember { mutableStateOf<Long?>(null) }
+    var pick by remember { mutableStateOf<PanResource?>(null) }
+    var saving by remember { mutableStateOf<Pair<Long, String>?>(null) }
     val unlocked = remember { mutableStateMapOf<Long, SharedLinkRef>() }
     val pending = remember { mutableStateMapOf<Pair<Long, String>, String>() }
     val saved = remember { mutableStateMapOf<Pair<Long, String>, Boolean>() }
 
-    fun transfer(row: PanResource) {
+    fun clearConfirmedPending(key: Pair<Long, String>, ref: SharedLinkRef) {
+        try {
+            AppGraph.sharedLinks.clearSavePending(ref.shareKey)
+        } catch (failure: Exception) {
+            pending[key] = UNKNOWN_SAVE_TASK
+            throw failure
+        }
+    }
+
+    fun transfer(row: PanResource, destinationId: String, destinationName: String) {
         if (saving != null) return
-        val id = row.id to target
-        if (saved[id] == true) return
-        val taskId = pending[id]
-        val folderName = name
-        saving = row.id
+        val key = row.id to destinationId
+        if (saved[key] == true) {
+            message = "已转存到「$destinationName」"
+            return
+        }
+        val taskId = pending[key]
+        if (taskId == UNKNOWN_SAVE_TASK) {
+            message = "该目录上次转存结果不明，请检查目标目录后再决定是否重试"
+            return
+        }
+        saving = key
         scope.launch {
             try {
                 if (taskId != null) {
                     message = "正在查询转存进度…"
                     AppGraph.sharedLinks.awaitSave(taskId)
-                    message = "已转存到「$folderName」"
+                    unlocked[row.id]?.let { clearConfirmedPending(key, it) }
+                    message = "已转存到「$destinationName」"
                 } else {
-                    message = "正在读取分享…"
-                    val ref = unlocked[row.id] ?: ZySite.ref(member.request("pan_unlock", listOf("post_id" to row.id.toString())))
-                        .also { unlocked[row.id] = it }
-                    message = "正在转存到「$folderName」…"
-                    val count = ZySite.save(ref, id.second)
-                    message = "已转存 $count 项到「$folderName」"
+                    message = "正在解锁分享…"
+                    val ref = unlocked[row.id] ?: ZySite.ref(
+                        member.request("pan_unlock", listOf("post_id" to row.id.toString())),
+                    ).also { unlocked[row.id] = it }
+                    message = "正在转存到「$destinationName」…"
+                    val count = ZySite.save(ref, destinationId)
+                    clearConfirmedPending(key, ref)
+                    message = "已转存 $count 项到「$destinationName」"
                 }
-                pending.remove(id)
-                saved[id] = true
+                pending.remove(key)
+                saved[key] = true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: SaveResultPending) {
-                pending[id] = e.taskId
-                message = "转存已受理，结果尚未确认。可查询进度或查看「$folderName」。"
+                pending[key] = e.taskId
+                message = "转存已受理，结果尚未确认。请检查「$destinationName」后再决定是否重试。"
             } catch (e: Exception) {
-                pending.remove(id)
-                message = if (row.id in unlocked) "已解锁，转存未完成，请先检查「$folderName」" else e.message?.take(120) ?: "解锁失败"
-            } finally { saving = null }
+                message = if (row.id in unlocked) {
+                    "已解锁，转存未完成，请先检查「$destinationName」"
+                } else {
+                    e.message?.take(120) ?: "解锁失败"
+                }
+            } finally {
+                saving = null
+            }
         }
     }
+
+    fun selectDestination(row: PanResource, destinationId: String, destinationName: String) {
+        pick = null
+        transfer(row, destinationId, destinationName)
+    }
+
+    MemberPane(member, showActions = false)
 
     LaunchedEffect(attempt) {
         try {
@@ -290,7 +316,7 @@ private fun FilmShares(film: Film, close: () -> Unit) {
     }
     ZyWindow(
         title = "臻影详情",
-        close = { if (saving == null) close() },
+        close = { if (saving == null && pick == null) close() },
         actions = {
             PageIconButton(onClick = { attempt++ }, enabled = saving == null) {
                 Icon(MiuixSymbols.refresh, "刷新分享", Modifier.size(23.dp))
@@ -306,41 +332,6 @@ private fun FilmShares(film: Film, close: () -> Unit) {
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(Space.md))
-        Card(Modifier.fillMaxWidth()) {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
-                verticalArrangement = Arrangement.spacedBy(Space.xxs),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        if (member.ready) MiuixSymbols.ok else MiuixSymbols.profile,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                        tint = if (member.ready) colors.primary else colors.onSurfaceVariantSummary,
-                    )
-                    Spacer(Modifier.width(Space.xs))
-                    Text("臻影登录", fontSize = FontSize.sub, fontWeight = FontWeight.Medium, color = colors.onSurface)
-                }
-                MemberPane(member)
-            }
-        }
-        Spacer(Modifier.height(Space.sm))
-        Card(Modifier.fillMaxWidth()) {
-            ArrowPreference(
-                title = "转存目标",
-                summary = name,
-                startAction = {
-                    Icon(
-                        MiuixSymbols.folder,
-                        contentDescription = null,
-                        modifier = Modifier.padding(end = Space.sm).size(22.dp),
-                        tint = colors.primary,
-                    )
-                },
-                onClick = { if (saving == null) pick = true },
-            )
-        }
         if (resources.isNotEmpty()) {
             Text(
                 "${resources.size} 条分享",
@@ -406,21 +397,16 @@ private fun FilmShares(film: Film, close: () -> Unit) {
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            val id = row.id to target
                             Button(
-                                onClick = { if (id in pending) transfer(row) else confirm = row },
-                                enabled = saving == null && saved[id] != true && (id in pending || member.ready || row.id in unlocked),
+                                onClick = {
+                                    if (member.ready) pick = row else member.visible = true
+                                },
+                                enabled = saving == null,
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = ButtonDefaults.buttonColorsPrimary(),
                                 insideMargin = PaddingValues(horizontal = Space.md, vertical = Space.xs),
                             ) {
-                                Text(when {
-                                    saving == row.id -> if (id in pending) "查询中…" else "转存中…"
-                                    saved[id] == true -> "已转存"
-                                    id in pending -> "查询转存进度"
-                                    row.id in unlocked -> "转存"
-                                    else -> "解锁并转存"
-                                }, color = colors.onPrimary)
+                                Text("解锁并转存", color = colors.onPrimary)
                             }
                         }
                     }
@@ -460,46 +446,23 @@ private fun FilmShares(film: Film, close: () -> Unit) {
             }
         }
     }
-    if (pick) FullScreenLayer(onClose = { pick = false }) {
-        OrganizeFolderPicker("选择转存目录", { pick = false }) { id, title -> target = id; name = title; prefs.setFolder(id, title); pick = false }
-    }
-    confirm?.let { row ->
-        val known = row.id in unlocked
-        val cost = row.points.ifBlank { "站点没有标明积分，请先在官网确认" }
-        OverlayDialog(
-            show = true,
-            title = if (known) "确认转存" else "确认解锁并转存",
-            onDismissRequest = { confirm = null },
-        ) {
-            Column(Modifier.fillMaxWidth()) {
-                Column(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                    Text("${row.title}\n${if (known) "已解锁" else "站点积分 · $cost"}\n将分享内的全部文件转存到「$name」。")
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.weight(1f)) {
-                        TextButton(modifier = Modifier.fillMaxWidth(), 
-                            text = "取消",
-                            onClick = { confirm = null },
-                            colors = ButtonDefaults.textButtonColors(),
-                            insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                            minWidth = 0.dp,
-                        )
-                    }
-                    Box(Modifier.weight(1f)) {
-                        TextButton(modifier = Modifier.fillMaxWidth(), 
-                            text = if (known) "转存" else "解锁并转存",
-                            onClick = {
-                            confirm = null
-                            transfer(row)
-                        },
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
-                            insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                            minWidth = 0.dp,
-                        )
-                    }
-                }
-            }
-        }
+    pick?.let { row ->
+        CloudFolderPickerSheet(
+            title = "选择转存目录",
+            confirmText = "转存到这里",
+            onDismiss = { if (saving == null) pick = null },
+            busy = saving != null,
+            header = {
+                Text(
+                    "${row.title} · ${row.points.ifBlank { "站点未标明积分" }}",
+                    fontSize = FontSize.caption,
+                    color = colors.onSurfaceVariantSummary,
+                )
+            },
+            onPick = { destinationId, destinationName ->
+                selectDestination(row, destinationId, destinationName)
+            },
+        )
     }
 }
 

@@ -13,7 +13,6 @@ import com.cloud123.app.ui.theme.MiuixSymbols
 import top.yukonga.miuix.kmp.basic.BreadcrumbBar
 import top.yukonga.miuix.kmp.basic.BreadcrumbItem
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.basic.TextField
 import androidx.compose.ui.unit.DpSize
 import com.cloud123.app.ui.components.CloudSearch
@@ -80,7 +79,6 @@ import androidx.compose.ui.unit.sp
 import com.cloud123.app.AppGraph
 import com.cloud123.app.core.ApiException
 import com.cloud123.app.model.FileTypeFilter
-import com.cloud123.app.model.PanFile
 import com.cloud123.app.data.SharedLinkFile
 import com.cloud123.app.data.SharedLinkRef
 import com.cloud123.app.data.parseSharedLink
@@ -92,6 +90,7 @@ import com.cloud123.app.data.community.classifyDeadLinkError
 import com.cloud123.app.data.community.shareKeyHash
 import com.cloud123.app.data.community.shouldReportDeadLinkFromDirectory
 import com.cloud123.app.ui.files.AppSheet
+import com.cloud123.app.ui.files.CloudFolderPickerSheet
 import com.cloud123.app.ui.theme.Control
 import com.cloud123.app.ui.theme.FontSize
 import com.cloud123.app.ui.theme.Radius
@@ -130,11 +129,7 @@ fun SharedLinkScreen(onClose: () -> Unit, initialLink: String? = null) {
     var searchNext by remember { mutableStateOf("-1") }
     var browseSnapshot by remember { mutableStateOf<List<SharedLinkFile>>(emptyList()) }
     var pickerOpen by remember { mutableStateOf(false) }
-    var pickerLoading by remember { mutableStateOf(false) }
-    var pickerError by remember { mutableStateOf("") }
-    var pickerFolders by remember { mutableStateOf<List<PanFile>>(emptyList()) }
     var saveTarget by remember { mutableStateOf(0L) }
-    val pickerCrumbs = remember { mutableStateListOf<Pair<Long, String>>(Pair(0L, "全部文件")) }
     // id 作为稳定键，目录切换和搜索结果变化都不清除已勾选项。
     val selected = remember { mutableStateMapOf<String, SelectedSharedFile>() }
     var saveOutcomeUnknown by remember { mutableStateOf(false) }
@@ -154,7 +149,6 @@ fun SharedLinkScreen(onClose: () -> Unit, initialLink: String? = null) {
     var pickerForImport by remember { mutableStateOf(false) }
 
     var requestVersion by remember { mutableStateOf(0) }
-    var pickerVersion by remember { mutableStateOf(0) }
     fun reportDeadIfDefinitive(target: SharedLinkRef, problem: Throwable) {
         val tid = communityTid ?: return
         val errorType = classifyDeadLinkError(problem.message, (problem as? ApiException)?.code ?: 0) ?: return
@@ -295,22 +289,6 @@ fun SharedLinkScreen(onClose: () -> Unit, initialLink: String? = null) {
         }
     }
 
-    fun loadPicker(parentId: Long) {
-        val version = ++pickerVersion
-        pickerFolders = emptyList()
-        pickerError = ""
-        pickerLoading = true
-        scope.launch {
-            runCatching { AppGraph.files.listAll(parentId.toString()).filter { it.isFolder } }
-                .onSuccess { if (version == pickerVersion) pickerFolders = it }
-                .onFailure {
-                    if (it is kotlinx.coroutines.CancellationException) throw it
-                    if (version == pickerVersion) pickerError = it.message ?: "加载目录失败"
-                }
-            if (version == pickerVersion) pickerLoading = false
-        }
-    }
-
     fun save() {
         if (saving) return
         if (saveOutcomeUnknown) {
@@ -440,8 +418,6 @@ fun SharedLinkScreen(onClose: () -> Unit, initialLink: String? = null) {
         importProgress = "解析成功：${parsed.files.size} 个有效条目，${parsed.invalid} 个无效条目已跳过；重名不覆盖。"
         pickerForImport = true
         pickerOpen = true
-        pickerCrumbs.clear(); pickerCrumbs.add(0L to "全部文件")
-        loadPicker(0)
     }
 
     fun runImport(targetFolderId: String, retry: Boolean = false) {
@@ -595,8 +571,6 @@ fun SharedLinkScreen(onClose: () -> Unit, initialLink: String? = null) {
                 } else {
                     pickerForImport = false
                     pickerOpen = true
-                    pickerCrumbs.clear(); pickerCrumbs.add(0L to "全部文件")
-                    loadPicker(0)
                 }
             },
             onClearSavePending = { confirmClearSavePending = true },
@@ -668,85 +642,34 @@ fun SharedLinkScreen(onClose: () -> Unit, initialLink: String? = null) {
         }
 
         if (pickerOpen) {
-            AppSheet(onDismiss = { if (!saving) pickerOpen = false }, allowDismiss = !saving) {
-                Text(if (pickerForImport) "选择秒传导入位置" else "选择转存位置", fontSize = FontSize.titleCompact, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
-                if (pickerForImport) {
-                    parsedImport?.let { parsed ->
-                        Spacer(Modifier.height(Space.xs))
-                        Text("${parsed.files.size} 个有效条目；${parsed.invalid} 个无效条目已跳过。重名不覆盖，秒传未命中不会补传。", fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                        parsed.files.take(5).forEach { entry ->
-                            Text("${entry.path} · ${formatSharedSize(entry.size)}", fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        if (parsed.files.size > 5) Text("还有 ${parsed.files.size - 5} 项…", fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                    }
-                }
-                Spacer(Modifier.height(Space.sm))
-                BreadcrumbBar(
-                    items = pickerCrumbs.map { BreadcrumbItem(path = it.first.toString(), text = it.second) },
-                    onItemClick = { index ->
-                        val crumb = pickerCrumbs.getOrNull(index) ?: return@BreadcrumbBar
-                        while (pickerCrumbs.size > index + 1) pickerCrumbs.removeAt(pickerCrumbs.lastIndex)
-                        loadPicker(crumb.first)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(Space.xs))
-                if (pickerError.isNotEmpty()) {
-                    Text(pickerError, color = MiuixTheme.colorScheme.error)
-                    TextButton(
-                        text = "重试",
-                        onClick = { loadPicker(pickerCrumbs.last().first) },
-                        colors = ButtonDefaults.textButtonColors(color = Color.Transparent, textColor = MiuixTheme.colorScheme.primary),
-                        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        minWidth = 0.dp,
-                    )
-                }
-                if (pickerLoading) {
-                    Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(
-                            strokeWidth = 2.5.dp,
-                            colors = ProgressIndicatorDefaults.progressIndicatorColors(
-                                foregroundColor = MiuixTheme.colorScheme.primary,
-                            ),
-                        )
-                    }
-                } else {
-                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
-                        items(pickerFolders, key = { it.id }) { folder ->
-                            ArrowPreference(
-                                title = folder.name,
-                                startAction = { Icon(MiuixSymbols.folder, null, Modifier.padding(end = 12.dp), tint = MiuixTheme.colorScheme.primary) },
-                                onClick = {
-                                    val id = folder.id.toLongOrNull() ?: 0L
-                                    pickerCrumbs.add(Pair(id, folder.name))
-                                    loadPicker(id)
-                                },
-                            )
-                            HorizontalDivider(thickness = Control.hairline, color = MiuixTheme.colorScheme.dividerLine)
+            CloudFolderPickerSheet(
+                title = if (pickerForImport) "选择秒传导入位置" else "选择转存位置",
+                confirmText = if (pickerForImport) "导入到这里" else "转存到这里",
+                onDismiss = { if (!saving && !importing) pickerOpen = false },
+                busy = saving || importing,
+                header = {
+                    if (pickerForImport) {
+                        parsedImport?.let { parsed ->
+                            Spacer(Modifier.height(Space.xs))
+                            Text("${parsed.files.size} 个有效条目；${parsed.invalid} 个无效条目已跳过。重名不覆盖，秒传未命中不会补传。", fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                            parsed.files.take(5).forEach { entry ->
+                                Text("${entry.path} · ${formatSharedSize(entry.size)}", fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (parsed.files.size > 5) Text("还有 ${parsed.files.size - 5} 项…", fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                         }
                     }
-                }
-                Spacer(Modifier.height(Space.sm))
-                Button(
-                    onClick = {
-                        val destination = pickerCrumbs.last().first
-                        pickerOpen = false
-                        if (pickerForImport) {
-                            pickerForImport = false
-                            runImport(destination.toString())
-                        } else {
-                            saveTarget = destination
-                            save()
-                        }
-                    },
-                    enabled = !saving && !importing && !pickerLoading && pickerError.isEmpty(),
-                    modifier = Modifier.fillMaxWidth().height(Control.buttonHeight),
-                    colors = ButtonDefaults.buttonColorsPrimary(),
-                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                ) {
-                    Text(when { importing -> "正在导入…"; pickerForImport -> "导入到这里"; saving -> "正在转存…"; else -> "转存到这里" }, fontSize = FontSize.body, color = MiuixTheme.colorScheme.onPrimary)
-                }
-            }
+                },
+                onPick = { destination, _ ->
+                    pickerOpen = false
+                    if (pickerForImport) {
+                        pickerForImport = false
+                        runImport(destination)
+                    } else {
+                        saveTarget = destination.toLongOrNull() ?: 0L
+                        save()
+                    }
+                },
+            )
         }
 
         if (generatedLink.isNotEmpty() || generatedUnavailableItems.isNotEmpty()) {
