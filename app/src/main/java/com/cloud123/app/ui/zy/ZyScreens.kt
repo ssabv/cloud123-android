@@ -142,21 +142,23 @@ private fun ZySettingsPage(onClose: () -> Unit) {
         }
         return
     }
-    ZySettingsContent(
-        name = name,
-        points = points,
-        status = status,
-        note = note,
-        semi = semi,
-        onClose = onClose,
-        onPick = { picking = true },
-        onSemi = { semi = it },
-        onPoints = { points = it },
-        onStatus = { status = it },
-        onNote = { note = it.take(500) },
-        onSave = { prefs.save(points.toInt(), status, semi, note); onClose() },
-        memberPane = { MemberPane(member) },
-    )
+    FullScreenLayer(onClose = onClose) {
+        ZySettingsContent(
+            name = name,
+            points = points,
+            status = status,
+            note = note,
+            semi = semi,
+            onClose = onClose,
+            onPick = { picking = true },
+            onSemi = { semi = it },
+            onPoints = { points = it },
+            onStatus = { status = it },
+            onNote = { note = it.take(500) },
+            onSave = { prefs.save(points.toInt(), status, semi, note); onClose() },
+            memberPane = { MemberPane(member) },
+        )
+    }
 }
 
 @Composable
