@@ -2,6 +2,7 @@ package com.cloud123.app.ui.zy
 
 import com.cloud123.app.ui.theme.MiuixSymbols
 import com.cloud123.app.ui.theme.FontSize
+import com.cloud123.app.ui.theme.Control
 import com.cloud123.app.ui.theme.Radius
 import com.cloud123.app.ui.theme.Space
 import androidx.compose.ui.text.style.TextOverflow
@@ -383,10 +384,11 @@ private fun FilmShares(film: Film, close: () -> Unit) {
                                     Text(row.note, color = colors.onSurface, fontSize = FontSize.sub)
                                 }
                             }
+                            // 站点 date 自带「发布于 …」、points 自带「N 积分」，这里直接拼接，避免「日期 发布于」「积分 3 积分」重复。
                             val metadata = listOf(
                                 row.author.takeIf { it.isNotBlank() }?.let { "发布者 $it" },
-                                row.date.takeIf { it.isNotBlank() }?.let { "日期 $it" },
-                                row.points.takeIf { it.isNotBlank() }?.let { "积分 $it" },
+                                row.date.takeIf { it.isNotBlank() },
+                                row.points.takeIf { it.isNotBlank() },
                             ).filterNotNull().joinToString(" · ")
                             if (metadata.isNotBlank()) {
                                 Text(
@@ -509,7 +511,7 @@ internal fun ColumnScope.ZySearchContent(
     Spacer(Modifier.height(14.dp))
     if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
     if (message.isNotEmpty()) Text(message, color = colors.onSurfaceVariantSummary)
-    if (results.isNotEmpty()) Text("站内结果 · ${results.size} 部", fontSize = 14.sp, color = colors.onSurfaceVariantSummary)
+    if (results.isNotEmpty()) Text("站内结果 · ${results.size} 部", fontSize = FontSize.sub, color = colors.onSurfaceVariantSummary)
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items(results, key = { it.id }) { result ->
             val item = itemFor(result)
@@ -623,7 +625,11 @@ internal fun ZySettingsContent(
                             )
                         }
                     }
-                    HorizontalDivider()
+                    HorizontalDivider(
+                        Modifier.padding(horizontal = Space.sm),
+                        thickness = Control.hairline,
+                        color = colors.dividerLine,
+                    )
                     Column(Modifier.fillMaxWidth().padding(horizontal = Space.sm, vertical = Space.sm)) {
                         Points(points, onPoints)
                         Text(
@@ -642,20 +648,15 @@ internal fun ZySettingsContent(
                                 SelectionCheck(selected = status == option, onClick = { onStatus(option) })
                                 Text(option, Modifier.padding(start = Space.xs), color = colors.onSurface)
                             }
-                            if (index < ZyDraft.statuses.lastIndex) HorizontalDivider()
+                            if (index < ZyDraft.statuses.lastIndex) {
+                                HorizontalDivider(thickness = Control.hairline, color = colors.dividerLine)
+                            }
                         }
                     }
                 }
             }
 
-            Text(
-                "附加备注",
-                Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
-                fontSize = FontSize.headline,
-                fontWeight = FontWeight.Medium,
-                color = colors.onSurface,
-            )
-            Card(Modifier.fillMaxWidth().padding(horizontal = Space.md)) {
+            Card(Modifier.fillMaxWidth().padding(horizontal = Space.md).padding(top = Space.xs)) {
                 TextField(
                     value = note,
                     onValueChange = onNote,

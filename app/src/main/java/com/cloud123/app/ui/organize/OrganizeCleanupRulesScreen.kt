@@ -164,17 +164,11 @@ fun OrganizeCleanupRulesScreen(
             }
         }
 
-        Box(
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = Space.sm),
-        ) {
-            Button(
-                onClick = { onSave(excludeWords, suffixes, cleanup) },
-                modifier = Modifier.fillMaxWidth().height(Control.buttonHeight),
-                colors = ButtonDefaults.buttonColorsPrimary(),
-                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            ) { Text("保存", color = MiuixTheme.colorScheme.onPrimary) }
-        }
+        OrganizeRuleBottomBar(
+            onSave = { onSave(excludeWords, suffixes, cleanup) },
+            primarySave = true,
+            framed = false,
+        )
     }
 }
 
@@ -266,7 +260,7 @@ private fun CleanTagEditor(
             ),
             insideMargin = PaddingValues(horizontal = Space.sm, vertical = 10.dp),
             minWidth = 0.dp,
-            minHeight = 34.dp,
+            minHeight = Control.touch,
         )
     }
 }

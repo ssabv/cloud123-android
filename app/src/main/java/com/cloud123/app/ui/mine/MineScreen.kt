@@ -198,7 +198,7 @@ internal fun CapacitySection(profile: UserProfile, refreshing: Boolean, onRefres
                             append(" ${used.unit}")
                         }
                     },
-                    fontSize = 24.sp,
+                    fontSize = FontSize.metric,
                     lineHeight = 30.sp,
                     fontWeight = FontWeight.Bold,
                     color = MiuixTheme.colorScheme.onSurface,
@@ -266,7 +266,7 @@ private fun RowScope.QuickEntry(icon: VariableSymbol, label: String, onClick: ()
         colors = ButtonDefaults.buttonColors(color = Color.Transparent, disabledColor = Color.Transparent),
         insideMargin = PaddingValues(vertical = Space.sm),
         minWidth = 0.dp,
-        minHeight = 32.dp,
+        minHeight = Control.touch,
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,

@@ -1,4 +1,5 @@
 package com.cloud123.app.ui.player
+import com.cloud123.app.ui.theme.Control
 
 import com.cloud123.app.ui.theme.MiuixSymbols
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -902,7 +903,7 @@ private fun PlayerRuntime(
                     colors = ButtonDefaults.textButtonColors(color = MediaScrim, textColor = MediaText),
                     insideMargin = PaddingValues(horizontal = Space.lg, vertical = Space.sm),
                     minWidth = 0.dp,
-                    minHeight = 34.dp,
+                    minHeight = Control.touch,
                 )
             }
         }
@@ -1062,7 +1063,7 @@ private fun PlayerRuntime(
                         colors = ButtonDefaults.textButtonColors(color = MediaOverlay, textColor = MediaText),
                         insideMargin = PaddingValues(horizontal = Space.xl, vertical = Space.sm),
                         minWidth = 0.dp,
-                        minHeight = 34.dp,
+                        minHeight = Control.touch,
                     )
                 }
             }

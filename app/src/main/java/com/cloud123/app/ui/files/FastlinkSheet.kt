@@ -1,5 +1,13 @@
 package com.cloud123.app.ui.files
 
+import com.cloud123.app.ui.components.copyPlainText
+
+import kotlinx.coroutines.launch
+
+import androidx.compose.runtime.rememberCoroutineScope
+
+import androidx.compose.ui.text.style.TextOverflow
+
 import androidx.compose.foundation.layout.ColumnScope
 import com.cloud123.app.ui.theme.MiuixSymbols
 import top.yukonga.miuix.kmp.basic.Text
@@ -38,7 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -69,7 +77,8 @@ fun FastlinkSheet(
     onDismiss: () -> Unit,
     onToast: (String) -> Unit,
 ) {
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     var results by remember { mutableStateOf<List<FastlinkResultItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var progress by remember { mutableStateOf("正在生成秒传链接…") }
@@ -110,7 +119,7 @@ fun FastlinkSheet(
 
     fun copy(text: String, success: String) {
         if (text.isBlank()) return
-        clipboard.setText(AnnotatedString(text))
+        scope.launch { clipboard.copyPlainText(text) }
         onToast(success)
     }
 
@@ -166,7 +175,7 @@ internal fun ColumnScope.FastlinkSheetContent(
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             if (batch) "秒传（${files.size} 项）" else "秒传",
-            fontSize = 22.sp,
+            fontSize = FontSize.displaySmall,
             fontWeight = FontWeight.Bold,
             color = MiuixTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
@@ -218,7 +227,14 @@ internal fun ColumnScope.FastlinkSheetContent(
                 color = if (failed) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.primary,
             )
             Spacer(Modifier.height(Space.xs))
-            Text(item.name, fontSize = FontSize.sub, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
+            Text(
+                item.name,
+                fontSize = FontSize.sub,
+                fontWeight = FontWeight.Medium,
+                color = MiuixTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             Spacer(Modifier.height(Space.xs))
             if (failed) {
                 Text(item.error.displayMessage("生成失败，请稍后重试"), fontSize = FontSize.caption, color = MiuixTheme.colorScheme.error)

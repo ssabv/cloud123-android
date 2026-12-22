@@ -562,7 +562,7 @@ internal fun DownloadList(
                         ),
                         insideMargin = PaddingValues(horizontal = Space.xs, vertical = 4.dp),
                         minWidth = 0.dp,
-                        minHeight = 34.dp,
+                        minHeight = Control.touch,
                     )
                 }
             }
@@ -746,7 +746,7 @@ internal fun UploadTasks(
                         ),
                         insideMargin = PaddingValues(horizontal = Space.xs, vertical = 4.dp),
                         minWidth = 0.dp,
-                        minHeight = 34.dp,
+                        minHeight = Control.touch,
                     )
                 }
             }

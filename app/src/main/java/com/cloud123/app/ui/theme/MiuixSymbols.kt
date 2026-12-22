@@ -143,8 +143,21 @@ internal object MiuixSymbols {
     val edit by lazy { MiuixIcons.Symbol.Edit.toImageVector() }
     val editSubtitle by lazy { MiuixIcons.Symbol.EditSubtitle.toImageVector() }
     val error1 by lazy { MiuixIcons.Symbol.Error1.toImageVector() }
-    val expandLess by lazy { MiuixIcons.Symbol.ExpandLess.toImageVector() }
-    val expandMore1 by lazy { MiuixIcons.Symbol.ExpandMore1.toImageVector() }
+    // Miuix 的 ExpandLess / ExpandMore1 符号实际是「退出/进入全屏」四角框，不能当折叠箭头用。
+    val expandLess by lazy {
+        ImageVector.Builder("ChevronUp", 24.dp, 24.dp, 24f, 24f).apply {
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+                moveTo(6.5f, 14f); lineTo(12f, 8.5f); lineTo(17.5f, 14f)
+            }
+        }.build()
+    }
+    val expandMore1 by lazy {
+        ImageVector.Builder("ChevronDown", 24.dp, 24.dp, 24f, 24f).apply {
+            path(stroke = SolidColor(Color.Black), strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+                moveTo(6.5f, 10f); lineTo(12f, 15.5f); lineTo(17.5f, 10f)
+            }
+        }.build()
+    }
     val favorites by lazy { MiuixIcons.Symbol.Favorites.toImageVector() }
     val favoritesFill by lazy { MiuixIcons.Symbol.FavoritesFill.toImageVector() }
     val file by lazy { MiuixIcons.Symbol.File.toImageVector() }

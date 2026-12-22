@@ -260,8 +260,8 @@ internal fun PasswordSettingsContent(
                 Modifier
                     .fillMaxWidth()
                     .height(Control.inputHeight)
-                    .clip(RoundedCornerShape(Radius.xs))
-                    .background(MiuixTheme.colorScheme.surface)
+                    .clip(RoundedCornerShape(Radius.button))
+                    .background(MiuixTheme.colorScheme.secondaryContainer)
                     .padding(horizontal = Space.md),
                 contentAlignment = Alignment.CenterStart,
             ) {
@@ -299,7 +299,7 @@ internal fun PasswordSettingsContent(
                     ),
                     insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     minWidth = 0.dp,
-                    minHeight = 34.dp,
+                    minHeight = Control.touch,
                 )
             }
 
@@ -327,7 +327,7 @@ internal fun PasswordSettingsContent(
                 colors = ButtonDefaults.buttonColorsPrimary(),
                 insideMargin = PaddingValues(0.dp),
                 minWidth = 0.dp,
-                minHeight = 32.dp,
+                minHeight = Control.touch,
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (submitting) {

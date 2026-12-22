@@ -235,36 +235,14 @@ fun OrganizeFixedMappingsScreen(
                             enabled = editId.isEmpty(),
                             insideMargin = PaddingValues(horizontal = 8.dp),
                             minWidth = 0.dp,
-                            minHeight = 32.dp,
+                            minHeight = Control.touch,
                         )
                     }
                 }
             }
         }
 
-        Box(
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = Space.sm),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth()
-                    .shadow(10.dp, RoundedCornerShape(Radius.lg))
-                    .clip(RoundedCornerShape(Radius.lg))
-                    .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.94f))
-                    .border(Control.hairline, MiuixTheme.colorScheme.dividerLine, RoundedCornerShape(Radius.lg))
-                    .padding(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(
-                    text = "保存",
-                    onClick = { save() },
-                    modifier = Modifier.fillMaxWidth().height(Control.buttonHeight),
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    insideMargin = PaddingValues(horizontal = 8.dp),
-                    minWidth = 0.dp,
-                )
-            }
-        }
+        OrganizeRuleBottomBar(onSave = { save() })
     }
 }
 
@@ -292,20 +270,20 @@ private fun EntryEditor(
             TextButton(
                 text = "删除",
                 onClick = onDelete,
-                modifier = Modifier.height(36.dp),
+                modifier = Modifier.height(Control.touch),
                 colors = ButtonDefaults.textButtonColors(
                     color = MiuixTheme.colorScheme.error.copy(alpha = 0.12f),
                     textColor = MiuixTheme.colorScheme.error,
                 ),
                 insideMargin = PaddingValues(horizontal = Space.md),
                 minWidth = 0.dp,
-                minHeight = 32.dp,
+                minHeight = Control.touch,
             )
             Spacer(Modifier.weight(1f))
             TextButton(
                 text = "完成",
                 onClick = onDone,
-                modifier = Modifier.height(36.dp),
+                modifier = Modifier.height(Control.touch),
                 colors = ButtonDefaults.textButtonColorsPrimary(),
                 insideMargin = PaddingValues(horizontal = Space.md),
                 minWidth = 0.dp,

@@ -391,7 +391,7 @@ private fun RuleCard(
             .fillMaxWidth()
             .padding(horizontal = Space.md, vertical = Space.xs)
             .clip(RoundedCornerShape(Radius.md))
-            .background(MiuixTheme.colorScheme.surface)
+            .background(MiuixTheme.colorScheme.surfaceContainer)
             .padding(horizontal = Space.sm, vertical = Space.xs),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -723,7 +723,7 @@ internal fun BatchRenameContent(
                     Button(
                         onClick = onAdd,
                         enabled = !busy,
-                        modifier = Modifier.height(32.dp),
+                        modifier = Modifier.height(Control.touch),
                         insideMargin = androidx.compose.foundation.layout.PaddingValues(horizontal = Space.sm, vertical = 0.dp),
                     ) {
                         Icon(MiuixSymbols.add, null, modifier = Modifier.size(16.dp))

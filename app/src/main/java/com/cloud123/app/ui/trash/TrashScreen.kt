@@ -422,7 +422,7 @@ internal fun TrashContent(
                             ),
                             insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             minWidth = 0.dp,
-                            minHeight = 34.dp,
+                            minHeight = Control.touch,
                         )
                     }
                 }

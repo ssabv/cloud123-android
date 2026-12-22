@@ -192,9 +192,9 @@ fun DevicesScreen(onClose: () -> Unit) {
 private fun DeviceCard(device: DeviceItem, onKick: () -> Unit) {
     Column(
         Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(MiuixTheme.colorScheme.surface)
-            .padding(horizontal = 18.dp, vertical = 18.dp),
+            .clip(RoundedCornerShape(Radius.md))
+            .background(MiuixTheme.colorScheme.surfaceContainer)
+            .padding(Space.md),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             DeviceThumb(device)
@@ -210,13 +210,18 @@ private fun DeviceCard(device: DeviceItem, onKick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(Space.xs))
+                val typeLabel = when {
+                    device.deviceType.isBlank() || device.deviceType.equals("android", ignoreCase = true) -> "Android"
+                    device.deviceType.equals("web", ignoreCase = true) || device.deviceType.contains("Chrome", ignoreCase = true) -> "网页端"
+                    else -> device.deviceType
+                }
                 Text(
-                    device.deviceType.ifBlank { "Android端" },
-                    fontSize = 12.sp,
+                    typeLabel,
+                    fontSize = FontSize.caption,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier
                         .clip(RoundedCornerShape(Radius.pill))
-                        .background(MiuixTheme.colorScheme.background)
+                        .background(MiuixTheme.colorScheme.surface)
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 )
             }
@@ -241,7 +246,7 @@ private fun DeviceCard(device: DeviceItem, onKick: () -> Unit) {
                     ),
                     insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     minWidth = 0.dp,
-                    minHeight = 34.dp,
+                    minHeight = Control.touch,
                 )
             }
         }
@@ -256,31 +261,21 @@ private fun DeviceCard(device: DeviceItem, onKick: () -> Unit) {
 
 @Composable
 private fun DeviceThumb(device: DeviceItem) {
-    val harmony = device.deviceType.contains("鸿蒙") || device.deviceType.contains("Harmony")
-    val startColor = if (harmony) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.primary
-    val endColor = if (harmony) MiuixTheme.colorScheme.tertiaryContainer else MiuixTheme.colorScheme.primary.copy(alpha = 0.42f)
+    val isComputer = listOf("web", "Chrome", "Windows", "Mac", "Linux", "PC", "电脑")
+        .any { device.deviceType.contains(it, ignoreCase = true) }
     Box(
         modifier = Modifier
-            .size(width = 76.dp, height = 108.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Brush.linearGradient(listOf(startColor, endColor))),
+            .size(56.dp)
+            .clip(RoundedCornerShape(Radius.md))
+            .background(MiuixTheme.colorScheme.secondaryContainer),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .size(width = 58.dp, height = 92.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(MiuixTheme.colorScheme.windowDimming.copy(alpha = 1f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(MiuixSymbols.phone, null, modifier = Modifier.size(30.dp), tint = MiuixTheme.colorScheme.onPrimary)
-            Box(
-                Modifier.align(Alignment.TopCenter).padding(top = 4.dp)
-                    .size(width = 16.dp, height = 3.dp)
-                    .clip(RoundedCornerShape(Radius.pill))
-                    .background(MiuixTheme.colorScheme.onSurfaceVariantActions),
-            )
-        }
+        Icon(
+            imageVector = if (isComputer) MiuixSymbols.computer else MiuixSymbols.phone,
+            contentDescription = null,
+            modifier = Modifier.size(28.dp),
+            tint = MiuixTheme.colorScheme.primary,
+        )
     }
 }
 

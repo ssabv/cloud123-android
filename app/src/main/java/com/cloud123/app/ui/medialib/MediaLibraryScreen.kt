@@ -1334,7 +1334,7 @@ internal fun MediaDetailContent(
                     ) {
                         Text(
                             text = item.title,
-                            fontSize = 22.sp,
+                            fontSize = FontSize.displaySmall,
                             fontWeight = FontWeight.Bold,
                             color = MiuixTheme.colorScheme.onSurface,
                             maxLines = 2,
@@ -1647,14 +1647,13 @@ internal fun MediaSettingsContent(
         Button(
             onClick = { onScan(false) },
             enabled = scanEnabled,
-            modifier = Modifier.fillMaxWidth().heightIn(min = Control.inputHeight),
-            colors = ButtonDefaults.buttonColors(color = colors.onSurface, disabledColor = colors.onSurface.copy(alpha = 0.1f)),
-            insideMargin = PaddingValues(horizontal = Space.sm, vertical = Space.sm),
+            modifier = Modifier.fillMaxWidth().height(Control.buttonHeight),
+            colors = ButtonDefaults.buttonColorsPrimary(),
+            insideMargin = PaddingValues(horizontal = Space.md, vertical = 0.dp),
         ) {
-            val ink = if (scanEnabled) colors.surface else colors.onSurfaceVariantSummary
-            Icon(MiuixSymbols.refresh, null, Modifier.size(Control.iconMd), tint = ink)
+            Icon(MiuixSymbols.refresh, null, Modifier.size(Control.iconMd), tint = colors.onPrimary)
             Spacer(Modifier.width(Space.xs))
-            Text(if (scanning) "扫描中…" else "增量扫描", fontSize = FontSize.callout, fontWeight = FontWeight.Medium, color = ink)
+            Text(if (scanning) "扫描中…" else "增量扫描", fontSize = FontSize.callout, fontWeight = FontWeight.Medium, color = colors.onPrimary)
         }
         if (prefs.ready) {
             Text(

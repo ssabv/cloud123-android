@@ -1,5 +1,7 @@
 package com.cloud123.app.ui.search
 
+import com.cloud123.app.ui.components.copyPlainText
+
 import androidx.compose.foundation.lazy.LazyListState
 import com.cloud123.app.ui.components.PageMessage
 import com.cloud123.app.ui.theme.MiuixSymbols
@@ -66,7 +68,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -165,7 +167,7 @@ fun SearchScreen(
     var sheet by remember { mutableStateOf<SearchSheet?>(null) }
     var toast by remember { mutableStateOf("") }
     var confirmClearCorruptHistory by remember { mutableStateOf(false) }
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     val context = LocalContext.current
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var fastlinkTargets by remember { mutableStateOf<List<PanFile>?>(null) }
@@ -323,7 +325,7 @@ fun SearchScreen(
             onClearHistory = vm::clearHistory,
             onCopyHistoryRecovery = {
                 vm.historyRecoveryRaw()?.let { raw ->
-                    clipboard.setText(AnnotatedString(raw))
+                    scope.launch { clipboard.copyPlainText(raw) }
                     toast = "已复制原始搜索历史，请先另存备份"
                 }
             },
@@ -772,7 +774,7 @@ private fun SearchHistory(
                     ),
                     insideMargin = PaddingValues(horizontal = Space.xs, vertical = Space.xxs),
                     minWidth = 0.dp,
-                    minHeight = 34.dp,
+                    minHeight = Control.touch,
                 )
             }
         }
@@ -837,7 +839,7 @@ private fun SearchHistory(
                         colors = ButtonDefaults.buttonColors(color = MiuixTheme.colorScheme.surface),
                         insideMargin = PaddingValues(horizontal = Space.sm, vertical = Space.xs),
                         minWidth = 0.dp,
-                        minHeight = 32.dp,
+                        minHeight = Control.touch,
                     ) {
                         Box(
                             Modifier
@@ -879,7 +881,7 @@ private fun SearchHistory(
                         colors = ButtonDefaults.buttonColors(color = Color.Transparent, disabledColor = Color.Transparent),
                         insideMargin = PaddingValues(vertical = 14.dp),
                         minWidth = 0.dp,
-                        minHeight = 32.dp,
+                        minHeight = Control.touch,
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,

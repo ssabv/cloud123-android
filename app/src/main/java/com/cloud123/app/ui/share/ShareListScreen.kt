@@ -1,5 +1,9 @@
 package com.cloud123.app.ui.share
 
+import com.cloud123.app.ui.components.copyPlainText
+
+import androidx.compose.runtime.rememberCoroutineScope
+
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.activity.compose.BackHandler
 import com.cloud123.app.ui.theme.MiuixSymbols
@@ -58,7 +62,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -326,7 +330,8 @@ fun ShareListScreen(onClose: () -> Unit) {
     )
     val state = vm.state
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf<ShareRecord?>(null) }
     var confirmBatch by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -376,7 +381,7 @@ fun ShareListScreen(onClose: () -> Unit) {
             if (text.isBlank()) {
                 Toast.makeText(context, "请先选择分享", Toast.LENGTH_SHORT).show()
             } else {
-                clipboard.setText(AnnotatedString(text))
+                scope.launch { clipboard.copyPlainText(text) }
                 Toast.makeText(context, "已复制 ${state.selectedIds.size} 条分享口令", Toast.LENGTH_SHORT).show()
             }
         },
@@ -398,7 +403,7 @@ fun ShareListScreen(onClose: () -> Unit) {
             busy = state.busy,
             onDismiss = vm::closeDetail,
             onCopy = {
-                clipboard.setText(AnnotatedString(ShareApi.copyText(record.shareName, record.url)))
+                scope.launch { clipboard.copyPlainText(ShareApi.copyText(record.shareName, record.url)) }
                 Toast.makeText(context, "已复制分享口令", Toast.LENGTH_SHORT).show()
             },
             onCancel = { pending = record },

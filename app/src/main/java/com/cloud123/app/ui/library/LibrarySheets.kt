@@ -1,8 +1,15 @@
 package com.cloud123.app.ui.library
 
+import androidx.compose.ui.semantics.semantics
+
+import androidx.compose.ui.semantics.selected
+
+import androidx.compose.ui.semantics.contentDescription
+
+import androidx.compose.ui.semantics.Role
+
 import com.cloud123.app.ui.theme.MiuixSymbols
 import top.yukonga.miuix.kmp.basic.TextFieldDefaults
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -56,6 +63,7 @@ import com.cloud123.app.ui.theme.Radius
 import com.cloud123.app.ui.theme.Space
 
 private val TAG_COLORS = listOf("#1266E0", "#16A34A", "#F59E0B", "#EF4444", "#8B5CF6", "#0EA5E9")
+private val TAG_COLOR_NAMES = listOf("蓝色", "绿色", "橙色", "红色", "紫色", "青色")
 
 @Composable
 fun TagPickerSheet(files: List<PanFile>, onDismiss: () -> Unit) {
@@ -81,7 +89,7 @@ fun TagPickerSheet(files: List<PanFile>, onDismiss: () -> Unit) {
                 colors = ButtonDefaults.buttonColors(color = MiuixTheme.colorScheme.tertiaryContainer),
                 insideMargin = PaddingValues(horizontal = Space.sm, vertical = 6.dp),
                 minWidth = 0.dp,
-                minHeight = 32.dp,
+                minHeight = Control.touch,
             ) {
                 Icon(MiuixSymbols.add, null, modifier = Modifier.size(16.dp), tint = MiuixTheme.colorScheme.primary)
                 Spacer(Modifier.width(4.dp))
@@ -102,13 +110,26 @@ fun TagPickerSheet(files: List<PanFile>, onDismiss: () -> Unit) {
             )
             if (error.isNotBlank()) Text(error, color = MiuixTheme.colorScheme.error)
             Row(horizontalArrangement = Arrangement.spacedBy(Space.xs), modifier = Modifier.padding(vertical = Space.xs)) {
-                TAG_COLORS.forEach { value ->
-                    IconButton(
-                        onClick = { color = value },
-                        modifier = Modifier.size(26.dp),
-                        backgroundColor = Color(android.graphics.Color.parseColor(value)),
+                TAG_COLORS.forEachIndexed { index, value ->
+                    val label = TAG_COLOR_NAMES.getOrElse(index) { value }
+                    Box(
+                        modifier = Modifier
+                            .size(Control.touch)
+                            .clip(CircleShape)
+                            .clickable(role = Role.RadioButton) { color = value }
+                            .semantics {
+                                this.selected = value == color
+                                contentDescription = "标签颜色：$label"
+                            },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        if (value == color) Icon(MiuixSymbols.ok, null, modifier = Modifier.size(15.dp), tint = MiuixTheme.colorScheme.onPrimary)
+                        Box(
+                            modifier = Modifier.size(26.dp).clip(CircleShape)
+                                .background(Color(android.graphics.Color.parseColor(value))),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (value == color) Icon(MiuixSymbols.ok, null, modifier = Modifier.size(15.dp), tint = MiuixTheme.colorScheme.onPrimary)
+                        }
                     }
                 }
                 Spacer(Modifier.weight(1f))

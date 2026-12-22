@@ -513,7 +513,7 @@ internal fun UnlockContent(
         ) {
             Text(
                 "解锁保险箱",
-                fontSize = 20.sp,
+                fontSize = FontSize.title,
                 fontWeight = FontWeight.Bold,
                 color = MiuixTheme.colorScheme.onSurface,
             )
@@ -564,7 +564,7 @@ internal fun UnlockContent(
                         enabled = !busy,
                         insideMargin = PaddingValues(horizontal = 8.dp),
                         minWidth = 0.dp,
-                        minHeight = 32.dp,
+                        minHeight = Control.touch,
                     )
                     TextButton(
                         text = if (busy) "解锁中…" else "解锁",

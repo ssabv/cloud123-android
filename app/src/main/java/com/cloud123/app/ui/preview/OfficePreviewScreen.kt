@@ -1,4 +1,5 @@
 package com.cloud123.app.ui.preview
+import com.cloud123.app.ui.theme.Control
 
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -304,12 +305,12 @@ private fun PptxReader(document: OfficeDocument.Pptx) {
             ) {
                 Text(
                     "${slide.index}",
-                    fontSize = 10.sp,
+                    fontSize = FontSize.micro,
                     color = MiuixTheme.colorScheme.onSurfaceVariantActions,
                 )
                 Text(
                     slide.title,
-                    fontSize = 18.sp,
+                    fontSize = FontSize.heading,
                     lineHeight = 25.sp,
                     fontWeight = FontWeight.Bold,
                     color = MiuixTheme.colorScheme.onSurface,
@@ -357,7 +358,7 @@ private fun OfficeError(message: String, onRetry: () -> Unit) {
                 ),
                 insideMargin = PaddingValues(horizontal = Space.lg, vertical = 8.dp),
                 minWidth = 0.dp,
-                minHeight = 34.dp,
+                minHeight = Control.touch,
             )
         }
     }

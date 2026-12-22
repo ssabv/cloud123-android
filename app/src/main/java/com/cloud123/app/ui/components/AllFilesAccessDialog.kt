@@ -1,4 +1,5 @@
 package com.cloud123.app.ui.components
+import com.cloud123.app.ui.theme.FontSize
 
 import android.content.Context
 import android.content.Intent
@@ -50,7 +51,7 @@ internal fun AllFilesAccessDialog(
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 text = "$reason。授权后可直接读写本地目录，不用每次走目录授权；不授权也可以继续，用系统目录选择。",
-                fontSize = 14.sp,
+                fontSize = FontSize.sub,
                 lineHeight = 20.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )

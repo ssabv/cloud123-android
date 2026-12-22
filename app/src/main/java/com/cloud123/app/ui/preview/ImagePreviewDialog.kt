@@ -1,4 +1,5 @@
 package com.cloud123.app.ui.preview
+import com.cloud123.app.ui.theme.FontSize
 
 import com.cloud123.app.ui.theme.MiuixSymbols
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -423,7 +424,7 @@ internal fun ImageContent(
                 Text(
                     text = current.name,
                     color = MiuixTheme.colorScheme.onPrimary,
-                    fontSize = 14.sp,
+                    fontSize = FontSize.sub,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -462,7 +463,7 @@ internal fun ImageContent(
             Text(
                 text = "${index + 1} / ${count}",
                 color = MiuixTheme.colorScheme.onPrimary,
-                fontSize = 12.sp,
+                fontSize = FontSize.caption,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 28.dp)

@@ -1,5 +1,7 @@
 package com.cloud123.app.ui.files
 
+import com.cloud123.app.ui.components.copyPlainText
+
 import com.cloud123.app.ui.dockScrim
 import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.lazy.LazyListState
@@ -97,7 +99,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.platform.LocalContext
@@ -335,7 +337,7 @@ fun FilesScreen(
     var dialogError by remember { mutableStateOf("") }
     var toastMessage by remember { mutableStateOf("") }
     var directLinkBusy by remember { mutableStateOf(false) }
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     var previewFile by remember { mutableStateOf<PanFile?>(null) }
     var fastlinkTargets by remember { mutableStateOf<List<PanFile>?>(null) }
     var safeBoxTarget by remember { mutableStateOf<PanFile?>(null) }
@@ -693,7 +695,7 @@ fun FilesScreen(
                             scope.launch {
                                 try {
                                     val url = AppGraph.files.shortDirectLink(target.id)
-                                    clipboard.setText(AnnotatedString(if (url.endsWith("#")) url else "$url#"))
+                                    clipboard.copyPlainText(if (url.endsWith("#")) url else "$url#")
                                     toastMessage = "已复制短链"
                                     sheet = null
                                 } catch (cancel: CancellationException) {
@@ -807,7 +809,7 @@ fun FilesScreen(
                         scope.launch {
                             try {
                                 val url = AppGraph.files.shortDirectLink(target.id)
-                                clipboard.setText(AnnotatedString(if (url.endsWith("#")) url else "$url#"))
+                                clipboard.copyPlainText(if (url.endsWith("#")) url else "$url#")
                                 toastMessage = "已复制短链"
                             } catch (cancel: CancellationException) {
                                 throw cancel
@@ -1821,7 +1823,7 @@ private fun FilterChip(
         colors = ButtonDefaults.buttonColors(color = if (selected) MiuixTheme.colorScheme.tertiaryContainer else MiuixTheme.colorScheme.secondaryContainer),
         insideMargin = PaddingValues(horizontal = 6.dp),
         minWidth = 0.dp,
-        minHeight = 32.dp,
+        minHeight = Control.touch,
     ) {
         Icon(
             imageVector = option.icon,
@@ -1832,7 +1834,7 @@ private fun FilterChip(
         Spacer(Modifier.width(3.dp))
         Text(
             text = option.label,
-            fontSize = 12.sp,
+            fontSize = FontSize.caption,
             maxLines = 2,
             color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
         )

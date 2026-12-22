@@ -144,7 +144,7 @@ private fun FavoriteCardAction(label: String, onClick: () -> Unit) {
         onClick = onClick,
         insideMargin = PaddingValues(horizontal = Space.sm, vertical = 6.dp),
         minWidth = 0.dp,
-        minHeight = 32.dp,
+        minHeight = Control.touch,
     )
 }
 

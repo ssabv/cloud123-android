@@ -284,7 +284,7 @@ internal fun SafetyVerifyContent(
             ),
             insideMargin = PaddingValues(horizontal = Space.xs, vertical = Space.xs),
             minWidth = 0.dp,
-            minHeight = 34.dp,
+            minHeight = Control.touch,
         )
     }
 
@@ -302,7 +302,7 @@ internal fun SafetyVerifyContent(
             enabled = !confirming,
             insideMargin = PaddingValues(horizontal = 8.dp),
             minWidth = 0.dp,
-            minHeight = 32.dp,
+            minHeight = Control.touch,
         )
         Button(
             onClick = onConfirm,
@@ -311,7 +311,7 @@ internal fun SafetyVerifyContent(
             colors = ButtonDefaults.buttonColorsPrimary(),
             insideMargin = PaddingValues(0.dp),
             minWidth = 0.dp,
-            minHeight = 32.dp,
+            minHeight = Control.touch,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (confirming) {

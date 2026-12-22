@@ -50,7 +50,7 @@ internal fun CloudFolderPickerSheet(
     onDismiss: () -> Unit,
     onPick: (String, String) -> Unit,
     busy: Boolean = false,
-    header: @Composable ColumnScope.() -> Unit = {},
+    header: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     var path by remember { mutableStateOf(listOf(CloudFolderCrumb(0L, "全部文件"))) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -77,7 +77,10 @@ internal fun CloudFolderPickerSheet(
         allowDismiss = !busy,
     ) {
         Text(title, fontSize = FontSize.titleCompact, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
-        header()
+        if (header != null) {
+            Spacer(Modifier.height(Space.xs))
+            header()
+        }
         Spacer(Modifier.height(Space.sm))
         BreadcrumbBar(
             items = path.map { BreadcrumbItem(path = it.id.toString(), text = it.name) },
@@ -106,6 +109,14 @@ internal fun CloudFolderPickerSheet(
                     colors = ProgressIndicatorDefaults.progressIndicatorColors(
                         foregroundColor = MiuixTheme.colorScheme.primary,
                     ),
+                )
+            }
+        } else if (folders.isEmpty()) {
+            Box(Modifier.fillMaxWidth().padding(vertical = Space.xl), contentAlignment = Alignment.Center) {
+                Text(
+                    "没有子文件夹，可选择当前目录",
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    fontSize = FontSize.sub,
                 )
             }
         } else {

@@ -487,7 +487,7 @@ private fun DetailActionRow(
                 colors = ButtonDefaults.buttonColors(color = Color.Transparent, disabledColor = Color.Transparent),
                 insideMargin = PaddingValues(0.dp),
                 minWidth = 0.dp,
-                minHeight = 32.dp,
+                minHeight = Control.touch,
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -519,7 +519,7 @@ private fun DetailActionRow(
                     colors = ButtonDefaults.buttonColors(color = Color.Transparent, disabledColor = Color.Transparent),
                     insideMargin = PaddingValues(0.dp),
                     minWidth = 0.dp,
-                    minHeight = 32.dp,
+                    minHeight = Control.touch,
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -585,7 +585,7 @@ private fun DetailSimpleCard(
                 colors = ButtonDefaults.buttonColors(color = MiuixTheme.colorScheme.surface),
                 insideMargin = PaddingValues(horizontal = Space.sm, vertical = 6.dp),
                 minWidth = 0.dp,
-                minHeight = 32.dp,
+                minHeight = Control.touch,
             ) {
                 Icon(actionIcon, null, modifier = Modifier.size(16.dp), tint = MiuixTheme.colorScheme.onSurface)
                 Spacer(Modifier.width(4.dp))
@@ -610,7 +610,7 @@ private fun DetailQuickAction(icon: androidx.compose.ui.graphics.vector.ImageVec
         colors = ButtonDefaults.buttonColors(color = Color.Transparent, disabledColor = Color.Transparent),
         insideMargin = PaddingValues(horizontal = Space.sm, vertical = Space.xs),
         minWidth = 0.dp,
-        minHeight = 32.dp,
+        minHeight = Control.touch,
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1019,7 +1019,7 @@ internal fun ColumnScope.FileCreateContent(
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = "新建",
-            fontSize = 22.sp,
+            fontSize = FontSize.displaySmall,
             fontWeight = FontWeight.Bold,
             color = MiuixTheme.colorScheme.onSurface,
         )
@@ -1262,7 +1262,7 @@ internal fun ColumnScope.MovePickerContent(
         if (crumbs.size > 1) {
             IconButton(
                 onClick = { onCrumbs(crumbs.dropLast(1)) },
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(Control.touch),
             ) {
                 Icon(MiuixSymbols.chevronBackward, contentDescription = "上一级", modifier = Modifier.size(22.dp), tint = MiuixTheme.colorScheme.onSurface)
             }
@@ -1484,7 +1484,7 @@ internal fun FileDetailContent(
                         modifier = Modifier.height(Control.topControlSize),
                         insideMargin = PaddingValues(horizontal = Space.md),
                         minWidth = 0.dp,
-                        minHeight = 32.dp,
+                        minHeight = Control.touch,
                     )
                 }
             },
@@ -1517,7 +1517,7 @@ internal fun FileDetailContent(
                         Column(Modifier.weight(1f)) {
                             Text(
                                 file.name,
-                                fontSize = 22.sp,
+                                fontSize = FontSize.displaySmall,
                                 lineHeight = 28.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MiuixTheme.colorScheme.onSurface,

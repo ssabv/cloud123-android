@@ -210,7 +210,7 @@ internal fun RenameHistoryContent(
                     ),
                     insideMargin = PaddingValues(horizontal = Space.xs, vertical = Space.xxs),
                     minWidth = 0.dp,
-                    minHeight = 34.dp,
+                    minHeight = Control.touch,
                 )
             },
         ) {
@@ -284,7 +284,7 @@ internal fun RenameHistoryContent(
                     colors = ButtonDefaults.buttonColorsPrimary(),
                     insideMargin = PaddingValues(0.dp),
                     minWidth = 0.dp,
-                    minHeight = 32.dp,
+                    minHeight = Control.touch,
                 ) {
                     if (busy) {
                         CircularProgressIndicator(

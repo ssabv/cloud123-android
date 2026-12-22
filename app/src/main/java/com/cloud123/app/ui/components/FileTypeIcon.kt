@@ -1,4 +1,5 @@
 package com.cloud123.app.ui.components
+import com.cloud123.app.ui.theme.FontSize
 
 import com.cloud123.app.ui.theme.MiuixSymbols
 import top.yukonga.miuix.kmp.basic.Badge
@@ -116,6 +117,6 @@ fun BadgeChip(text: String) {
         containerColor = MiuixTheme.colorScheme.tertiaryContainer,
         contentColor = MiuixTheme.colorScheme.onTertiaryContainer,
     ) {
-        Text(text, color = MiuixTheme.colorScheme.onTertiaryContainer, maxLines = 1, fontSize = 10.sp)
+        Text(text, color = MiuixTheme.colorScheme.onTertiaryContainer, maxLines = 1, fontSize = FontSize.micro)
     }
 }

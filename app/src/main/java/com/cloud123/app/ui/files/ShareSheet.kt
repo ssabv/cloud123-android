@@ -1,5 +1,13 @@
 package com.cloud123.app.ui.files
 
+import com.cloud123.app.ui.components.copyPlainText
+
+import kotlinx.coroutines.launch
+
+import androidx.compose.runtime.rememberCoroutineScope
+
+import androidx.compose.ui.text.style.TextOverflow
+
 import androidx.compose.foundation.layout.ColumnScope
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.Button
@@ -37,7 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -62,7 +70,8 @@ import com.cloud123.app.ui.theme.Space
 fun ShareSheet(files: List<PanFile>, onDismiss: () -> Unit) {
     if (files.isEmpty()) return
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
     var progress by remember { mutableStateOf(if (files.size > 1) "正在分享 0/${files.size}…" else "正在创建或复用分享…") }
@@ -108,7 +117,7 @@ fun ShareSheet(files: List<PanFile>, onDismiss: () -> Unit) {
             copyAll = copyAll,
             onCopy = {
                 if (copyAll.isNotBlank()) {
-                    clipboard.setText(AnnotatedString(copyAll))
+                    scope.launch { clipboard.copyPlainText(copyAll) }
                     Toast.makeText(
                         context,
                         if (batch) "已复制 ${results.size} 条分享文案" else "已复制分享文案",
@@ -239,6 +248,8 @@ internal fun ColumnScope.ShareSheetContent(
                             fontWeight = FontWeight.Medium,
                             color = MiuixTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Box(
                             modifier = Modifier
@@ -250,7 +261,7 @@ internal fun ColumnScope.ShareSheetContent(
                         ) {
                             Text(
                                 text = if (item.reused) "复用" else "新建",
-                                fontSize = 10.sp,
+                                fontSize = FontSize.micro,
                                 color = if (item.reused) MiuixTheme.colorScheme.onSurfaceVariantSummary else MiuixTheme.colorScheme.primary,
                             )
                         }

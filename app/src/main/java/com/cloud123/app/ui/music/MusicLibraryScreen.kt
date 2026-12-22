@@ -239,7 +239,7 @@ internal fun MusicLibraryContent(
                 Icon(MiuixSymbols.music2, null, Modifier.size(68.dp), tint = colors.primary)
                 Spacer(Modifier.height(14.dp))
                 Text(when { error.isNotEmpty() -> error; root.isBlank() -> "选择你的音乐目录"; else -> "这里还没有音乐" },
-                    color = colors.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 19.sp)
+                    color = colors.onSurface, fontWeight = FontWeight.SemiBold, fontSize = FontSize.title)
                 Text(
                     when {
                         error.isNotEmpty() -> "请重试；如果仍然失败，请重新选择一个有读取权限的目录。"

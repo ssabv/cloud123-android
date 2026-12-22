@@ -305,7 +305,7 @@ fun CommunityScreen(
                     Text(
                         "社区站点",
                         Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
-                        fontSize = 16.sp,
+                        fontSize = FontSize.body,
                         fontWeight = FontWeight.Medium,
                         color = MiuixTheme.colorScheme.onSurface,
                     )
@@ -326,7 +326,7 @@ fun CommunityScreen(
                     Text(
                         "失效链接提醒",
                         Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
-                        fontSize = 16.sp,
+                        fontSize = FontSize.body,
                         fontWeight = FontWeight.Medium,
                         color = MiuixTheme.colorScheme.onSurface,
                     )
@@ -361,7 +361,7 @@ fun CommunityScreen(
                     Text(
                         "社区账号",
                         Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
-                        fontSize = 16.sp,
+                        fontSize = FontSize.body,
                         fontWeight = FontWeight.Medium,
                         color = MiuixTheme.colorScheme.onSurface,
                     )
@@ -414,7 +414,7 @@ fun CommunityScreen(
                     Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 }
                 thread?.let { detail ->
-                    Text(detail.title.ifBlank { post.title }, Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MiuixTheme.colorScheme.onSurface)
+                    Text(detail.title.ifBlank { post.title }, Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm), fontSize = FontSize.title, fontWeight = FontWeight.Bold, color = MiuixTheme.colorScheme.onSurface)
                     Text("作者：${post.author.ifBlank { "未知" }}    ${post.publishedAt}", Modifier.fillMaxWidth().padding(horizontal = Space.md), fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     Spacer(Modifier.height(Space.sm))
                     val share = detail.shareLink?.let(::parseSharedLink)

@@ -1,5 +1,7 @@
 package com.cloud123.app.ui.components
 
+import androidx.compose.foundation.layout.imePadding
+
 import com.cloud123.app.ui.theme.MiuixSymbols
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
@@ -87,6 +89,7 @@ internal fun PageScaffold(
             .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
             .then(if (showTitle) Modifier.nestedScroll(behavior.nestedScrollConnection) else Modifier.statusBarsPadding())
             .then(if (scrollState != null) Modifier.verticalScroll(scrollState) else Modifier)
+            .imePadding()
         Column(
             modifier = viewport.padding(insets).then(modifier),
             horizontalAlignment = horizontalAlignment,

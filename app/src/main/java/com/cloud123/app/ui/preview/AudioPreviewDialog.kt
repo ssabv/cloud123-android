@@ -270,7 +270,7 @@ internal fun AudioContent(
             Text(
                 text = file.name,
                 color = MiuixTheme.colorScheme.onPrimary,
-                fontSize = 14.sp,
+                fontSize = FontSize.sub,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -388,7 +388,7 @@ internal fun AudioControls(
 
         if (buffering) {
             Spacer(Modifier.height(16.dp))
-            Text("缓冲中", color = MiuixTheme.colorScheme.onPrimary.copy(alpha = 0.7f), fontSize = 12.sp)
+            Text("缓冲中", color = MiuixTheme.colorScheme.onPrimary.copy(alpha = 0.7f), fontSize = FontSize.caption)
         }
     }
 }

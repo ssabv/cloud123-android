@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.padding
@@ -22,11 +23,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.navigationBarsPadding
 import com.cloud123.app.ui.components.PageScaffold
+import com.cloud123.app.ui.components.TextAreaField
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -69,14 +72,11 @@ fun OrganizeWordRulesScreen(lines: List<String>, mode: String, onBack: () -> Uni
             else "保留旧Android语义：原词 => 新词；单独原词表示屏蔽。忽略大小写、按普通文本替换。切换鸿蒙模式会把原词解释为正则，请先试算。",
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = FontSize.caption)
         Spacer(Modifier.height(8.dp))
-        TextField(
+        TextAreaField(
             value = text,
             onValueChange = { if (it.length <= 512_000) { text = it; result = ""; error = "" } },
             modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = Space.sm),
-            label = "每行一条规则",
-            useLabelAsPlaceholder = true,
-            insideMargin = DpSize(16.dp, 16.dp),
-            textStyle = TextStyle(color = MiuixTheme.colorScheme.onSurface, fontSize = FontSize.body),
+            placeholder = "每行一条规则",
         )
         TextField(
             value = sample,
@@ -88,7 +88,10 @@ fun OrganizeWordRulesScreen(lines: List<String>, mode: String, onBack: () -> Uni
         )
         if (error.isNotBlank()) Text(error, color = MiuixTheme.colorScheme.error, fontSize = FontSize.caption)
         if (result.isNotBlank()) Text(result, color = MiuixTheme.colorScheme.onSurface, fontSize = FontSize.caption)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Row(
+            Modifier.fillMaxWidth().padding(top = Space.xs, bottom = Space.md),
+            horizontalArrangement = Arrangement.spacedBy(Space.sm, Alignment.End),
+        ) {
             TextButton(
                 text = "试算",
                 onClick = { validate()?.let { rules ->
@@ -101,8 +104,9 @@ fun OrganizeWordRulesScreen(lines: List<String>, mode: String, onBack: () -> Uni
             )
             Button(
                 onClick = { validate()?.let { onSave(it, selectedMode) } },
+                modifier = Modifier.heightIn(min = Control.buttonHeight),
                 colors = ButtonDefaults.buttonColorsPrimary(),
-                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                insideMargin = PaddingValues(horizontal = Space.lg, vertical = 0.dp),
             ) { Text("保存", color = MiuixTheme.colorScheme.onPrimary) }
         }
     }

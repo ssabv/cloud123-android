@@ -346,7 +346,7 @@ private fun EmailDialog(
                             ),
                             insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             minWidth = 0.dp,
-                            minHeight = 34.dp,
+                            minHeight = Control.touch,
                         )
                     }
                     if (error.isNotEmpty()) {
@@ -451,7 +451,7 @@ internal fun PersonalInfoContent(
                         ),
                         insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         minWidth = 0.dp,
-                        minHeight = 34.dp,
+                        minHeight = Control.touch,
                     )
                 }
 

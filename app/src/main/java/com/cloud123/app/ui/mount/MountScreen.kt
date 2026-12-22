@@ -1,5 +1,7 @@
 package com.cloud123.app.ui.mount
 
+import com.cloud123.app.ui.components.copyPlainText
+
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.Context
@@ -57,8 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.ClipboardManager
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -103,7 +104,7 @@ fun MountScreen(onClose: () -> Unit) {
     var toolsGeneration by remember { mutableStateOf(0L) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val clipboard: ClipboardManager = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
 
     fun reload() {
         val request = ++accountsGeneration
@@ -169,7 +170,7 @@ fun MountScreen(onClose: () -> Unit) {
         onTab = { toolTab = it },
         onRevoke = { revoking = it },
         onCopy = {
-            clipboard.setText(AnnotatedString(server))
+            scope.launch { clipboard.copyPlainText(server) }
             Toast.makeText(context, "已复制服务地址", Toast.LENGTH_SHORT).show()
         },
         onDetail = { detail = it },
@@ -488,7 +489,7 @@ private fun PermissionChip(label: String, selected: Boolean, enabled: Boolean = 
         ),
         insideMargin = PaddingValues(horizontal = Space.md, vertical = 7.dp),
         minWidth = 0.dp,
-        minHeight = 34.dp,
+        minHeight = Control.touch,
     )
 }
 
@@ -568,7 +569,7 @@ internal fun MountContent(
                     colors = ButtonDefaults.buttonColors(color = MiuixTheme.colorScheme.tertiaryContainer),
                     insideMargin = PaddingValues(horizontal = Space.sm, vertical = 6.dp),
                     minWidth = 0.dp,
-                    minHeight = 32.dp,
+                    minHeight = Control.touch,
                 ) {
                     Icon(MiuixSymbols.add, null, modifier = Modifier.size(16.dp), tint = MiuixTheme.colorScheme.primary)
                     Spacer(Modifier.width(4.dp))
@@ -616,17 +617,17 @@ internal fun MountContent(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(Radius.md))
-                                    .background(MiuixTheme.colorScheme.surface)
+                                    .background(MiuixTheme.colorScheme.surfaceContainer)
                                     .padding(Space.md),
                             ) {
                                 Text("WebDAV 服务", fontSize = FontSize.callout, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
                                 if (server.isNotBlank()) {
                                     Spacer(Modifier.height(Space.xs))
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(server, fontSize = FontSize.sub, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.weight(1f))
+                                        Text(server, fontSize = FontSize.sub, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         IconButton(
                                             onClick = onCopy,
-                                            modifier = Modifier.size(28.dp),
+                                            modifier = Modifier.size(Control.touch),
                                         ) {
                                             Icon(
                                                 MiuixSymbols.copy,
@@ -685,7 +686,7 @@ internal fun MountContent(
                                         Spacer(Modifier.width(Space.xs))
                                         Text(
                                             if (account.permission == 1) "读写" else "只读",
-                                            fontSize = 10.sp,
+                                            fontSize = FontSize.micro,
                                             color = MiuixTheme.colorScheme.primary,
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(4.dp))
@@ -710,7 +711,7 @@ internal fun MountContent(
                                         colors = ButtonDefaults.textButtonColors(color = Color.Transparent, textColor = MiuixTheme.colorScheme.primary),
                                         insideMargin = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                                         minWidth = 0.dp,
-                                        minHeight = 40.dp,
+                                        minHeight = Control.touch,
                                     )
                                     TextButton(
                                         text = "编辑",
@@ -718,7 +719,7 @@ internal fun MountContent(
                                         colors = ButtonDefaults.textButtonColors(color = Color.Transparent, textColor = MiuixTheme.colorScheme.primary),
                                         insideMargin = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                                         minWidth = 0.dp,
-                                        minHeight = 40.dp,
+                                        minHeight = Control.touch,
                                     )
                                     TextButton(
                                         text = "删除",
@@ -726,7 +727,7 @@ internal fun MountContent(
                                         colors = ButtonDefaults.textButtonColors(color = Color.Transparent, textColor = MiuixTheme.colorScheme.error),
                                         insideMargin = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                                         minWidth = 0.dp,
-                                        minHeight = 40.dp,
+                                        minHeight = Control.touch,
                                     )
                                 }
                             }

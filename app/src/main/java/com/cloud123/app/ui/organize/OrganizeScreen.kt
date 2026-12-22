@@ -1912,7 +1912,7 @@ fun OrganizeScreen(
                     ),
                     insideMargin = PaddingValues(horizontal = Space.sm, vertical = 6.dp),
                     minWidth = 0.dp,
-                    minHeight = 34.dp,
+                    minHeight = Control.touch,
                 )
             },
         ) {
@@ -1954,7 +1954,7 @@ fun OrganizeScreen(
                             ),
                             insideMargin = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
                             minWidth = 0.dp,
-                            minHeight = 34.dp,
+                            minHeight = Control.touch,
                         )
                     }
                     SettingsCard("媒体库") {
@@ -1992,7 +1992,7 @@ fun OrganizeScreen(
                                     ),
                                     insideMargin = PaddingValues(horizontal = Space.md, vertical = 8.dp),
                                     minWidth = 0.dp,
-                                    minHeight = 34.dp,
+                                    minHeight = Control.touch,
                                 )
                                 Spacer(Modifier.weight(1f))
                                 TextButton(
@@ -2066,7 +2066,7 @@ fun OrganizeScreen(
                                         ),
                                         insideMargin = PaddingValues(horizontal = Space.sm, vertical = 8.dp),
                                         minWidth = 0.dp,
-                                        minHeight = 34.dp,
+                                        minHeight = Control.touch,
                                     )
                                     Spacer(Modifier.weight(1f))
                                     TextButton(
@@ -2162,7 +2162,7 @@ fun OrganizeScreen(
                                     ),
                                     insideMargin = PaddingValues(horizontal = Space.md, vertical = 8.dp),
                                     minWidth = 0.dp,
-                                    minHeight = 34.dp,
+                                    minHeight = Control.touch,
                                 )
                                 },
                             )
@@ -2189,7 +2189,7 @@ fun OrganizeScreen(
                                         ),
                                         insideMargin = PaddingValues(horizontal = Space.sm, vertical = 4.dp),
                                         minWidth = 0.dp,
-                                        minHeight = 34.dp,
+                                        minHeight = Control.touch,
                                     )
                                 }
                             }
@@ -2207,7 +2207,7 @@ fun OrganizeScreen(
                                         colors = if (confidenceFilter == option) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),
                                         insideMargin = PaddingValues(horizontal = Space.sm, vertical = 5.dp),
                                         minWidth = 0.dp,
-                                        minHeight = 32.dp,
+                                        minHeight = Control.touch,
                                     )
                                 }
                                 Spacer(Modifier.weight(1f))
@@ -2228,7 +2228,7 @@ fun OrganizeScreen(
                                     colors = ButtonDefaults.textButtonColorsPrimary(),
                                     insideMargin = PaddingValues(horizontal = Space.sm, vertical = 5.dp),
                                     minWidth = 0.dp,
-                                    minHeight = 32.dp,
+                                    minHeight = Control.touch,
                                 )
                             }
                         }
@@ -2264,7 +2264,7 @@ fun OrganizeScreen(
                                         ),
                                         insideMargin = PaddingValues(vertical = Space.xs),
                                         minWidth = 0.dp,
-                                        minHeight = 34.dp,
+                                        minHeight = Control.touch,
                                     )
                                 }
                             }
@@ -2352,7 +2352,7 @@ fun OrganizeScreen(
                         colors = ButtonDefaults.buttonColorsPrimary(),
                         insideMargin = PaddingValues(horizontal = Space.xl, vertical = 12.dp),
                         minWidth = 0.dp,
-                        minHeight = 32.dp,
+                        minHeight = Control.touch,
                     ) {
                         if (executing || preparingExecution) {
                             CircularProgressIndicator(
@@ -3162,7 +3162,7 @@ internal fun OrganizeSettingsOverview(
                                 ),
                                 insideMargin = PaddingValues(horizontal = Space.xs, vertical = 6.dp),
                                 minWidth = 0.dp,
-                                minHeight = 34.dp,
+                                minHeight = Control.touch,
                             )
                         }
                     }
@@ -3632,7 +3632,7 @@ internal fun OrganizeDetailScreen(
                                         ),
                                         insideMargin = PaddingValues(horizontal = Space.sm, vertical = 6.dp),
                                         minWidth = 0.dp,
-                                        minHeight = 34.dp,
+                                        minHeight = Control.touch,
                                     )
                                 }
                                 if (item.strategyKind != SeasonStrategyKind.Default.name ||
@@ -3658,7 +3658,7 @@ internal fun OrganizeDetailScreen(
                                         ),
                                         insideMargin = PaddingValues(horizontal = Space.sm, vertical = 6.dp),
                                         minWidth = 0.dp,
-                                        minHeight = 34.dp,
+                                        minHeight = Control.touch,
                                     )
                                 }
                             }
@@ -3887,7 +3887,7 @@ internal fun OrganizeDetailScreen(
                                             ),
                                             insideMargin = PaddingValues(horizontal = Space.xs, vertical = 10.dp),
                                             minWidth = 0.dp,
-                                            minHeight = 34.dp,
+                                            minHeight = Control.touch,
                                         )
                                     }
                                 }
@@ -4099,7 +4099,7 @@ private fun DetailEditableFileRow(
                         enabled = onBadgeClick != null,
                         insideMargin = PaddingValues(horizontal = Space.xs),
                         minWidth = 0.dp,
-                        minHeight = 32.dp,
+                        minHeight = Control.touch,
                     ) {
                         Text(
                             badge, fontSize = FontSize.caption,
@@ -4139,7 +4139,7 @@ private fun DetailEditableFileRow(
                         )
                     }
                     if (note.isNotBlank()) {
-                        Text(note, fontSize = 10.sp, color = MiuixTheme.colorScheme.onSurfaceVariantActions)
+                        Text(note, fontSize = FontSize.micro, color = MiuixTheme.colorScheme.onSurfaceVariantActions)
                     }
                 }
                 if (selected != null && onToggleSelected != null) {
@@ -4290,7 +4290,6 @@ internal fun OrganizeSearchScreen(
                         items(results, key = { "${it.mediaType}-${it.id}" }) { match ->
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surface),
                                 onClick = if (!busy) ({ onApply(match) }) else null,
                                 showIndication = !busy,
                             ) {
@@ -4390,7 +4389,7 @@ private fun OrganizeEditSheet(
                 colors = ButtonDefaults.buttonColors(color = MiuixTheme.colorScheme.primary.copy(alpha = 0.1f)),
                 insideMargin = PaddingValues(horizontal = Space.sm, vertical = 6.dp),
                 minWidth = 0.dp,
-                minHeight = 32.dp,
+                minHeight = Control.touch,
             ) {
                 Icon(MiuixSymbols.search, null, tint = MiuixTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
                 Spacer(Modifier.width(4.dp))
@@ -4594,7 +4593,7 @@ private fun OrganizeEpisodePickerSheet(
                 ),
                 insideMargin = PaddingValues(horizontal = Space.sm, vertical = 4.dp),
                 minWidth = 0.dp,
-                minHeight = 34.dp,
+                minHeight = Control.touch,
             )
         }
         Spacer(Modifier.height(Space.md))
@@ -4851,7 +4850,7 @@ internal fun CandidateRow(
                             ),
                             insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             minWidth = 0.dp,
-                            minHeight = 34.dp,
+                            minHeight = Control.touch,
                         )
                     }
                 }
@@ -4889,7 +4888,7 @@ private fun CardEpisodeRow(
                 colors = ButtonDefaults.buttonColors(color = MiuixTheme.colorScheme.tertiaryContainer),
                 insideMargin = PaddingValues(horizontal = Space.xs),
                 minWidth = 0.dp,
-                minHeight = 32.dp,
+                minHeight = Control.touch,
             ) {
                 Text(
                     "S%02dE%02d".format(episode.season, episode.episode),
@@ -5023,7 +5022,7 @@ private fun PosterCard(item: OrganizeCandidate, onToggle: () -> Unit) {
                         item.year.isBlank() -> if (item.mediaType == "tv") "剧集" else "电影"
                         else -> "${if (item.mediaType == "tv") "剧集" else "电影"} · ${item.year}"
                     },
-                    fontSize = 10.sp, color = MiuixTheme.colorScheme.onPrimary.copy(alpha = 0.78f),
+                    fontSize = FontSize.micro, color = MiuixTheme.colorScheme.onPrimary.copy(alpha = 0.78f),
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -5037,7 +5036,7 @@ private fun PosterCard(item: OrganizeCandidate, onToggle: () -> Unit) {
             if (matched) {
                 Text(
                     "${(item.score * 100).toInt()}%",
-                    fontSize = 9.sp, color = MiuixTheme.colorScheme.onPrimary,
+                    fontSize = FontSize.micro, color = MiuixTheme.colorScheme.onPrimary,
                     modifier = Modifier.align(Alignment.TopEnd).padding(Space.xs)
                         .clip(RoundedCornerShape(50)).background(MiuixTheme.colorScheme.windowDimming.copy(alpha = 0.45f))
                         .padding(horizontal = 5.dp, vertical = 1.dp),
@@ -5082,7 +5081,7 @@ internal fun OrganizeRestoreDetailScreen(
                     ),
                     insideMargin = PaddingValues(horizontal = Space.sm, vertical = 7.dp),
                     minWidth = 0.dp,
-                    minHeight = 34.dp,
+                    minHeight = Control.touch,
                 )
             },
         ) {
@@ -5229,7 +5228,7 @@ internal fun OrganizeRestoreDetailScreen(
                 ),
                 insideMargin = PaddingValues(horizontal = Space.sm, vertical = 6.dp),
                 minWidth = 0.dp,
-                minHeight = 34.dp,
+                minHeight = Control.touch,
             )
             Spacer(Modifier.weight(1f))
             TextButton(
@@ -5344,7 +5343,7 @@ internal fun OrganizeRestoreScreen(
                         ),
                         insideMargin = PaddingValues(horizontal = Space.sm, vertical = 6.dp),
                         minWidth = 0.dp,
-                        minHeight = 34.dp,
+                        minHeight = Control.touch,
                     )
                 }
                 TextButton(
@@ -5358,7 +5357,7 @@ internal fun OrganizeRestoreScreen(
                     ),
                     insideMargin = PaddingValues(horizontal = Space.sm, vertical = 6.dp),
                     minWidth = 0.dp,
-                    minHeight = 34.dp,
+                    minHeight = Control.touch,
                 )
             },
         ) {
@@ -5407,7 +5406,7 @@ internal fun OrganizeRestoreScreen(
                         Column(Modifier.fillMaxWidth().padding(bottom = Space.xs)) {
                             Text(
                                 "${records.size} 条记录 · $fileCount 个文件",
-                                fontSize = 20.sp,
+                                fontSize = FontSize.title,
                                 fontWeight = FontWeight.Medium,
                                 color = MiuixTheme.colorScheme.onSurface,
                             )
@@ -5670,7 +5669,7 @@ private fun RestorePosterCell(
             ) {
                 Text(
                     record.title.ifBlank { record.folderName },
-                    fontSize = 12.sp,
+                    fontSize = FontSize.caption,
                     lineHeight = 15.sp,
                     fontWeight = FontWeight.Medium,
                     color = MiuixTheme.colorScheme.onPrimary,
@@ -5680,7 +5679,7 @@ private fun RestorePosterCell(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     "${timeFormat.format(Date(record.updatedAt))} · ${record.rows.size} 个文件",
-                    fontSize = 10.sp,
+                    fontSize = FontSize.micro,
                     color = MiuixTheme.colorScheme.onPrimary.copy(alpha = 0.82f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -5767,7 +5766,7 @@ internal fun OrganizeHistoryScreen(
                                     ),
                                     insideMargin = PaddingValues(horizontal = Space.md, vertical = 7.dp),
                                     minWidth = 0.dp,
-                                    minHeight = 34.dp,
+                                    minHeight = Control.touch,
                                 )
                             }
                             Spacer(Modifier.height(8.dp))
@@ -5807,7 +5806,7 @@ internal fun OrganizeHistoryScreen(
                                     ),
                                     insideMargin = PaddingValues(horizontal = Space.sm, vertical = 6.dp),
                                     minWidth = 0.dp,
-                                    minHeight = 34.dp,
+                                    minHeight = Control.touch,
                                 )
                             }
                         }

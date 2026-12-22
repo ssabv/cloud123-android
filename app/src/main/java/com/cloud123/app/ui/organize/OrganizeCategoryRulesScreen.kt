@@ -221,7 +221,7 @@ fun OrganizeCategoryRulesScreen(
                             colors = ButtonDefaults.buttonColors(color = Color.Transparent, disabledColor = Color.Transparent),
                             insideMargin = PaddingValues(0.dp),
                             minWidth = 0.dp,
-                            minHeight = 32.dp,
+                            minHeight = Control.touch,
                         ) {
                             Text("6 种判断维度各看什么", fontSize = FontSize.sub, color = MiuixTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                             Text(if (guideOpen) "收起" else "展开", fontSize = FontSize.sub, color = MiuixTheme.colorScheme.primary)
@@ -278,7 +278,6 @@ fun OrganizeCategoryRulesScreen(
                         val fallback = rule.conditions.isEmpty()
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surface),
                             insideMargin = PaddingValues(horizontal = Space.md, vertical = 12.dp),
                             onClick = if (editing < 0) ({ expanded = if (expanded == global) -1 else global }) else null,
                             showIndication = editing < 0,
@@ -331,20 +330,20 @@ fun OrganizeCategoryRulesScreen(
                                                 allRules.removeAt(global)
                                                 expanded = -1
                                             },
-                                            modifier = Modifier.height(36.dp),
+                                            modifier = Modifier.height(Control.touch),
                                             colors = ButtonDefaults.textButtonColors(
                                                 color = MiuixTheme.colorScheme.error.copy(alpha = 0.12f),
                                                 textColor = MiuixTheme.colorScheme.error,
                                             ),
                                             insideMargin = PaddingValues(horizontal = Space.md),
                                             minWidth = 0.dp,
-                                            minHeight = 32.dp,
+                                            minHeight = Control.touch,
                                         )
                                         Spacer(Modifier.weight(1f))
                                         TextButton(
                                             text = "修改",
                                             onClick = { startEdit(rule, global) },
-                                            modifier = Modifier.height(36.dp),
+                                            modifier = Modifier.height(Control.touch),
                                             colors = ButtonDefaults.textButtonColorsPrimary(),
                                             insideMargin = PaddingValues(horizontal = Space.md),
                                             minWidth = 0.dp,
@@ -358,20 +357,8 @@ fun OrganizeCategoryRulesScreen(
             }
         }
 
-        Box(
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = Space.sm),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth()
-                    .shadow(10.dp, RoundedCornerShape(Radius.lg))
-                    .clip(RoundedCornerShape(Radius.lg))
-                    .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.94f))
-                    .border(Control.hairline, MiuixTheme.colorScheme.dividerLine, RoundedCornerShape(Radius.lg))
-                    .padding(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+        OrganizeRuleBottomBar(
+            leading = {
                 TextButton(
                     text = "加一条分类",
                     onClick = {
@@ -388,18 +375,11 @@ fun OrganizeCategoryRulesScreen(
                     enabled = editing < 0,
                     insideMargin = PaddingValues(horizontal = 8.dp),
                     minWidth = 0.dp,
-                    minHeight = 32.dp,
+                    minHeight = Control.touch,
                 )
-                TextButton(
-                    text = "保存",
-                    onClick = { save() },
-                    modifier = Modifier.weight(1f).height(Control.buttonHeight),
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    insideMargin = PaddingValues(horizontal = 8.dp),
-                    minWidth = 0.dp,
-                )
-            }
-        }
+            },
+            onSave = { save() },
+        )
     }
 }
 
@@ -496,7 +476,7 @@ private fun CategoryEditor(
                                 colors = ButtonDefaults.buttonColors(color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.secondaryContainer),
                                 insideMargin = PaddingValues(horizontal = 9.dp, vertical = 5.dp),
                                 minWidth = 0.dp,
-                                minHeight = 32.dp,
+                                minHeight = Control.touch,
                             ) {
                                 Text(label, fontSize = FontSize.micro, color = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface)
                             }
@@ -527,10 +507,10 @@ private fun CategoryEditor(
                 conditionList = next
                 onConditions(next)
             },
-            modifier = Modifier.fillMaxWidth().height(34.dp),
+            modifier = Modifier.fillMaxWidth().height(Control.touch),
             insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
             minWidth = 0.dp,
-            minHeight = 32.dp,
+            minHeight = Control.touch,
         )
 
         if (error.isNotEmpty()) Text(error, fontSize = FontSize.caption, color = MiuixTheme.colorScheme.error)
@@ -538,20 +518,20 @@ private fun CategoryEditor(
             TextButton(
                 text = "删除",
                 onClick = onDelete,
-                modifier = Modifier.height(36.dp),
+                modifier = Modifier.height(Control.touch),
                 colors = ButtonDefaults.textButtonColors(
                     color = MiuixTheme.colorScheme.error.copy(alpha = 0.12f),
                     textColor = MiuixTheme.colorScheme.error,
                 ),
                 insideMargin = PaddingValues(horizontal = Space.md),
                 minWidth = 0.dp,
-                minHeight = 32.dp,
+                minHeight = Control.touch,
             )
             Spacer(Modifier.weight(1f))
             TextButton(
                 text = "完成",
                 onClick = onDone,
-                modifier = Modifier.height(36.dp),
+                modifier = Modifier.height(Control.touch),
                 colors = ButtonDefaults.textButtonColorsPrimary(),
                 insideMargin = PaddingValues(horizontal = Space.md),
                 minWidth = 0.dp,

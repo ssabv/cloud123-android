@@ -1,5 +1,11 @@
 package com.cloud123.app.ui.player
 
+import com.cloud123.app.ui.components.copyPlainText
+
+import kotlinx.coroutines.launch
+
+import androidx.compose.runtime.rememberCoroutineScope
+
 import com.cloud123.app.ui.theme.MiuixSymbols
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -48,7 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,8 +82,9 @@ fun PlaybackHistoryScreen(onClose: () -> Unit, onPlay: (PanFile, String) -> Unit
     val records = remember(all) { all.filter { !it.finished } }
     val storageError = store.storageError
     val recoveryAvailable = store.recoveryRaw() != null
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var removeTarget by remember { mutableStateOf<PlaybackRecord?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     var confirmClearCorrupt by remember { mutableStateOf(false) }
@@ -95,7 +102,7 @@ fun PlaybackHistoryScreen(onClose: () -> Unit, onPlay: (PanFile, String) -> Unit
         recoveryAvailable = recoveryAvailable,
         onCopyRecovery = {
             store.recoveryRaw()?.let { raw ->
-                clipboard.setText(AnnotatedString(raw))
+                scope.launch { clipboard.copyPlainText(raw) }
                 Toast.makeText(context, "已复制原始播放记录，请先另存备份", Toast.LENGTH_LONG).show()
             }
         },
@@ -365,10 +372,10 @@ internal fun HistoryContent(
                     TextButton(
                         text = "清空",
                         onClick = onClear,
-                        modifier = Modifier.height(40.dp),
+                        modifier = Modifier.height(Control.touch),
                         insideMargin = PaddingValues(horizontal = Space.md),
                         minWidth = 0.dp,
-                        minHeight = 32.dp,
+                        minHeight = Control.touch,
                     )
                 }
             }

@@ -225,7 +225,7 @@ fun OrganizeNamingRulesScreen(
                                     colors = ButtonDefaults.buttonColors(color = MiuixTheme.colorScheme.surface),
                                     insideMargin = PaddingValues(horizontal = Space.sm, vertical = 7.dp),
                                     minWidth = 0.dp,
-                                    minHeight = 32.dp,
+                                    minHeight = Control.touch,
                                 ) {
                                     Text("+", fontSize = FontSize.caption, color = MiuixTheme.colorScheme.primary)
                                     Spacer(Modifier.width(3.dp))
@@ -238,34 +238,15 @@ fun OrganizeNamingRulesScreen(
             }
         }
 
-        Box(
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = Space.sm),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth()
-                    .shadow(10.dp, RoundedCornerShape(Radius.lg))
-                    .clip(RoundedCornerShape(Radius.lg))
-                    .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.94f))
-                    .border(Control.hairline, MiuixTheme.colorScheme.dividerLine, RoundedCornerShape(Radius.lg))
-                    .padding(8.dp),
-            ) {
-                TextButton(
-                    text = "保存",
-                    onClick = {
-                        val next = NAMING_KINDS.map { k ->
-                            (listOf(k.key) + (rules[k.key] ?: emptyList())).joinToString("\u001F")
-                        }
-                        runCatching { com.cloud123.app.core.OrganizeNaming.validate(next, custom) }
-                            .onSuccess { onSave(next, custom) }
-                            .onFailure { error = it.message ?: "命名规则无效" }
-                    },
-                    modifier = Modifier.fillMaxWidth().height(Control.buttonHeight),
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    insideMargin = PaddingValues(horizontal = 8.dp),
-                    minWidth = 0.dp,
-                )
-            }
-        }
+        OrganizeRuleBottomBar(
+            onSave = {
+                val next = NAMING_KINDS.map { k ->
+                    (listOf(k.key) + (rules[k.key] ?: emptyList())).joinToString("\u001F")
+                }
+                runCatching { com.cloud123.app.core.OrganizeNaming.validate(next, custom) }
+                    .onSuccess { onSave(next, custom) }
+                    .onFailure { error = it.message ?: "命名规则无效" }
+            },
+        )
     }
 }

@@ -598,12 +598,12 @@ private fun StepperRow(title: String, value: String, onMinus: () -> Unit, onPlus
 
 @Composable
 private fun RoundMinus(onClick: () -> Unit) {
-    IconButton(onClick = onClick) { Text("−", fontSize = 18.sp) }
+    IconButton(onClick = onClick) { Text("−", fontSize = FontSize.heading) }
 }
 
 @Composable
 private fun RoundPlus(onClick: () -> Unit) {
-    IconButton(onClick = onClick) { Text("+", fontSize = 18.sp) }
+    IconButton(onClick = onClick) { Text("+", fontSize = FontSize.heading) }
 }
 
 @Composable
@@ -661,7 +661,7 @@ internal fun EpisodeChoices(
                 Text(
                     com.cloud123.app.data.MediaSourceRepository.episodeDisplayName(item.name),
                     color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    fontSize = 10.sp,
+                    fontSize = FontSize.micro,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )

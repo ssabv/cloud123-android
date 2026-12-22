@@ -1,4 +1,5 @@
 package com.cloud123.app.ui.player
+import com.cloud123.app.ui.theme.Control
 
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -294,7 +295,7 @@ private fun ControlIcon(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(40.dp)) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(Control.touch)) {
         Icon(icon, label, Modifier.size(22.dp), tint = if (enabled) MediaText else MediaTextSecondary.copy(alpha = 0.35f))
     }
 }
@@ -549,7 +550,7 @@ fun HudCard(hud: HudState, modifier: Modifier = Modifier) {
         )
         if (hud.detail.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))
-            Text(hud.detail, color = MediaTextSecondary, fontSize = 10.sp)
+            Text(hud.detail, color = MediaTextSecondary, fontSize = FontSize.micro)
         }
     }
 }
@@ -630,7 +631,7 @@ fun CompletionPanel(
                     ),
                     insideMargin = PaddingValues(Space.xs),
                     minWidth = 0.dp,
-                    minHeight = 34.dp,
+                    minHeight = Control.touch,
                 )
             }
             }

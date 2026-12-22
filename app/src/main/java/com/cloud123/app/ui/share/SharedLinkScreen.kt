@@ -1,5 +1,11 @@
 package com.cloud123.app.ui.share
 
+import com.cloud123.app.ui.components.readPlainText
+
+import com.cloud123.app.ui.components.copyPlainText
+
+import androidx.compose.ui.platform.LocalContext
+
 import com.cloud123.app.data.FastlinkImportResult
 import com.cloud123.app.data.FastlinkImportStatus
 import com.cloud123.app.data.FastlinkShareSelection
@@ -69,7 +75,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -110,7 +116,8 @@ private data class SelectedSharedFile(
 @Composable
 fun SharedLinkScreen(onClose: () -> Unit, initialLink: String? = null) {
     val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val context = LocalContext.current
     var input by remember { mutableStateOf("") }
     var ref by remember { mutableStateOf<SharedLinkRef?>(null) }
     var communityTid by remember { mutableStateOf<String?>(null) }
@@ -503,9 +510,11 @@ fun SharedLinkScreen(onClose: () -> Unit, initialLink: String? = null) {
             onRefresh = { ref?.let { load(it, crumbs.last().first) } },
             onInput = { input = it },
             onPaste = {
-                val text = clipboard.getText()?.text.orEmpty()
-                input = text
-                if (text.isNotEmpty()) openLink(text)
+                scope.launch {
+                    val text = clipboard.readPlainText(context)
+                    input = text
+                    if (text.isNotEmpty()) openLink(text)
+                }
             },
             onOpen = { openLink(input) },
             onCrumb = jump@{ index ->
@@ -584,12 +593,14 @@ fun SharedLinkScreen(onClose: () -> Unit, initialLink: String? = null) {
                 }
             },
             onImportPaste = {
-                val text = clipboard.getText()?.text.orEmpty()
-                if (text.isNotEmpty()) {
-                    importInput = text
-                    parsedImport = null
-                    importResult = null
-                    importProgress = "已粘贴；请解析后选择导入目录"
+                scope.launch {
+                    val text = clipboard.readPlainText(context)
+                    if (text.isNotEmpty()) {
+                        importInput = text
+                        parsedImport = null
+                        importResult = null
+                        importProgress = "已粘贴；请解析后选择导入目录"
+                    }
                 }
             },
             onImport = ::startImport,
@@ -647,10 +658,9 @@ fun SharedLinkScreen(onClose: () -> Unit, initialLink: String? = null) {
                 confirmText = if (pickerForImport) "导入到这里" else "转存到这里",
                 onDismiss = { if (!saving && !importing) pickerOpen = false },
                 busy = saving || importing,
-                header = {
-                    if (pickerForImport) {
+                header = if (pickerForImport) {
+                    {
                         parsedImport?.let { parsed ->
-                            Spacer(Modifier.height(Space.xs))
                             Text("${parsed.files.size} 个有效条目；${parsed.invalid} 个无效条目已跳过。重名不覆盖，秒传未命中不会补传。", fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                             parsed.files.take(5).forEach { entry ->
                                 Text("${entry.path} · ${formatSharedSize(entry.size)}", fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -658,7 +668,7 @@ fun SharedLinkScreen(onClose: () -> Unit, initialLink: String? = null) {
                             if (parsed.files.size > 5) Text("还有 ${parsed.files.size - 5} 项…", fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                         }
                     }
-                },
+                } else null,
                 onPick = { destination, _ ->
                     pickerOpen = false
                     if (pickerForImport) {
@@ -694,7 +704,7 @@ fun SharedLinkScreen(onClose: () -> Unit, initialLink: String? = null) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
                     Button(
                         onClick = {
-                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(generatedLink))
+                            scope.launch { clipboard.copyPlainText(generatedLink) }
                             toast = "已复制秒传链接"
                         },
                         modifier = Modifier.weight(1f).height(Control.buttonHeight),
@@ -703,7 +713,7 @@ fun SharedLinkScreen(onClose: () -> Unit, initialLink: String? = null) {
                     ) { Text("复制链接", fontSize = FontSize.body, color = MiuixTheme.colorScheme.onPrimary) }
                     Button(
                         onClick = {
-                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(generatedJson))
+                            scope.launch { clipboard.copyPlainText(generatedJson) }
                             toast = "已复制秒传 JSON"
                         },
                         modifier = Modifier.weight(1f).height(Control.buttonHeight),
@@ -846,8 +856,8 @@ internal fun SharedLinkContent(
                         textStyle = TextStyle(fontSize = FontSize.body, color = MiuixTheme.colorScheme.onSurface),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     )
-                    IconButton(onClick = onPaste, modifier = Modifier.size(36.dp)) {
-                        Icon(MiuixSymbols.paste, contentDescription = "粘贴分享链接", modifier = Modifier.size(36.dp).padding(6.dp), tint = MiuixTheme.colorScheme.primary)
+                    IconButton(onClick = onPaste, modifier = Modifier.size(Control.touch)) {
+                        Icon(MiuixSymbols.paste, contentDescription = "粘贴分享链接", modifier = Modifier.size(24.dp), tint = MiuixTheme.colorScheme.primary)
                     }
                 }
                 Spacer(Modifier.height(Space.sm))
@@ -986,7 +996,7 @@ internal fun SharedLinkContent(
                         useLabelAsPlaceholder = true,
                         singleLine = true,
                         insideMargin = DpSize(12.dp, 10.dp),
-                        textStyle = TextStyle(fontSize = 16.sp, color = MiuixTheme.colorScheme.onSurface),
+                        textStyle = TextStyle(fontSize = FontSize.body, color = MiuixTheme.colorScheme.onSurface),
                     )
                     Spacer(Modifier.height(Space.sm))
                     Button(
@@ -1066,7 +1076,7 @@ internal fun SharedLinkContent(
                     ),
                     insideMargin = PaddingValues(6.dp),
                     minWidth = 0.dp,
-                    minHeight = 34.dp,
+                    minHeight = Control.touch,
                 )
                 Spacer(Modifier.weight(1f))
                 Button(

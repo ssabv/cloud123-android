@@ -140,7 +140,7 @@ internal fun ZySubmission(fileId: String, original: PanFile?, initialLink: Strin
             val current = draft ?: return@Column
             if (current.warning.isNotBlank()) Text(current.warning, color = colors.onSurfaceVariantSummary, fontSize = FontSize.footnote)
             if (plain.isBlank()) {
-                Text("仅复用当前文件夹的单项分享。若没有可用的分享，将为它创建带提取码的永久链接。", fontSize = 14.sp, color = colors.onSurfaceVariantSummary)
+                Text("仅复用当前文件夹的单项分享。若没有可用的分享，将为它创建带提取码的永久链接。", fontSize = FontSize.sub, color = colors.onSurfaceVariantSummary)
                 Button(
                     onClick = { runStep("正在准备分享…") {
                     val folder = requireNotNull(file)
@@ -151,7 +151,7 @@ internal fun ZySubmission(fileId: String, original: PanFile?, initialLink: Strin
                     insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 ) { Text("复用或创建分享") }
             } else {
-                Text(plain, color = colors.onSurfaceVariantSummary, fontSize = 14.sp)
+                Text(plain, color = colors.onSurfaceVariantSummary, fontSize = FontSize.sub)
                 Text("TMDB · $id    ${if (ref?.sharePwd.isNullOrBlank()) "无提取码" else "已包含提取码"}", color = colors.primary)
                 Text("匹配时向臻影发送编号与分享网址，请核对你在官网登录的账号。", color = colors.onSurfaceVariantSummary, fontSize = FontSize.footnote)
                 Button(
@@ -219,7 +219,7 @@ internal fun ZySubmission(fileId: String, original: PanFile?, initialLink: Strin
                 else -> ""
             }
             val hint = progress.ifBlank { message.ifBlank { missing } }
-            if (hint.isNotBlank()) Text(hint, color = colors.onSurfaceVariantSummary, fontSize = 14.sp)
+            if (hint.isNotBlank()) Text(hint, color = colors.onSurfaceVariantSummary, fontSize = FontSize.sub)
             Button(
                 onClick = { confirm = true },
                 modifier = Modifier.fillMaxWidth(),

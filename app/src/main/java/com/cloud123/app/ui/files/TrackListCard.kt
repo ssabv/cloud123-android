@@ -55,7 +55,7 @@ internal fun TrackListCard(meta: MediaMeta) {
                         if (selected == "全部" || selected == track.language) TrackLine("字幕 ${i + 1}", track)
                     }
                 }
-                Text("仅列出系统读取到的内封轨道，外挂字幕请在播放页选择。", color = colors.onSurfaceVariantActions, fontSize = 12.sp)
+                Text("仅列出系统读取到的内封轨道，外挂字幕请在播放页选择。", color = colors.onSurfaceVariantActions, fontSize = FontSize.caption)
             }
         }
     }

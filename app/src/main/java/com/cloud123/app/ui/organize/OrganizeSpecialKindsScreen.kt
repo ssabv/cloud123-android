@@ -182,7 +182,6 @@ fun OrganizeSpecialKindsScreen(
                     } else {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surface),
                             insideMargin = PaddingValues(horizontal = Space.md, vertical = 14.dp),
                             onClick = if (editing < 0) ({ startEdit(index) }) else null,
                             showIndication = editing < 0,
@@ -210,20 +209,8 @@ fun OrganizeSpecialKindsScreen(
             }
         }
 
-        Box(
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = Space.sm),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth()
-                    .shadow(10.dp, RoundedCornerShape(Radius.lg))
-                    .clip(RoundedCornerShape(Radius.lg))
-                    .background(MiuixTheme.colorScheme.surface.copy(alpha = 0.94f))
-                    .border(Control.hairline, MiuixTheme.colorScheme.dividerLine, RoundedCornerShape(Radius.lg))
-                    .padding(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+        OrganizeRuleBottomBar(
+            leading = {
                 TextButton(
                     text = "加一类",
                     onClick = {
@@ -234,18 +221,11 @@ fun OrganizeSpecialKindsScreen(
                     enabled = editing < 0,
                     insideMargin = PaddingValues(horizontal = 8.dp),
                     minWidth = 0.dp,
-                    minHeight = 32.dp,
+                    minHeight = Control.touch,
                 )
-                TextButton(
-                    text = "保存",
-                    onClick = { save() },
-                    modifier = Modifier.weight(1f).height(Control.buttonHeight),
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    insideMargin = PaddingValues(horizontal = 8.dp),
-                    minWidth = 0.dp,
-                )
-            }
-        }
+            },
+            onSave = { save() },
+        )
     }
 }
 
@@ -273,7 +253,7 @@ private fun KeywordChips(words: List<String>) {
                     .background(MiuixTheme.colorScheme.secondaryContainer)
                     .padding(horizontal = 6.dp, vertical = 2.dp),
             ) {
-                Text("+${words.size - 8}", fontSize = 10.sp, color = MiuixTheme.colorScheme.onSurfaceVariantActions)
+                Text("+${words.size - 8}", fontSize = FontSize.micro, color = MiuixTheme.colorScheme.onSurfaceVariantActions)
             }
         }
     }
@@ -373,7 +353,7 @@ private fun KindEditor(
                 ),
                 insideMargin = PaddingValues(horizontal = Space.sm, vertical = 10.dp),
                 minWidth = 0.dp,
-                minHeight = 34.dp,
+                minHeight = Control.touch,
             )
         }
 
@@ -381,20 +361,20 @@ private fun KindEditor(
             TextButton(
                 text = "删除",
                 onClick = onDelete,
-                modifier = Modifier.height(36.dp),
+                modifier = Modifier.height(Control.touch),
                 colors = ButtonDefaults.textButtonColors(
                     color = MiuixTheme.colorScheme.error.copy(alpha = 0.12f),
                     textColor = MiuixTheme.colorScheme.error,
                 ),
                 insideMargin = PaddingValues(horizontal = Space.md),
                 minWidth = 0.dp,
-                minHeight = 32.dp,
+                minHeight = Control.touch,
             )
             Spacer(Modifier.weight(1f))
             TextButton(
                 text = "完成",
                 onClick = onDone,
-                modifier = Modifier.height(36.dp),
+                modifier = Modifier.height(Control.touch),
                 colors = ButtonDefaults.textButtonColorsPrimary(),
                 insideMargin = PaddingValues(horizontal = Space.md),
                 minWidth = 0.dp,

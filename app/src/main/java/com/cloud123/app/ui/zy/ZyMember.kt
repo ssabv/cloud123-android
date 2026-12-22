@@ -484,7 +484,7 @@ private fun ZyMemberLoginDialog(member: ZyMember) {
                     Icon(MiuixSymbols.close1, "关闭臻影登录", tint = colors.onSurfaceVariantSummary)
                 }
                 Column(Modifier.weight(1f)) {
-                    Text("臻影官网登录", fontSize = 15.sp, color = colors.onSurfaceVariantSummary)
+                    Text("臻影官网登录", fontSize = FontSize.callout, color = colors.onSurfaceVariantSummary)
                     Text("仅在臻影官网登录", fontSize = FontSize.micro, color = colors.onSurfaceVariantSummary)
                 }
                 IconButton(
@@ -529,7 +529,7 @@ private fun ZyMemberLoginDialog(member: ZyMember) {
                     member.status,
                     Modifier.weight(1f).padding(start = 8.dp),
                     color = if (member.ready) colors.primary else colors.onSurfaceVariantSummary,
-                    fontSize = 12.sp,
+                    fontSize = FontSize.caption,
                     maxLines = 1,
                 )
                 TextButton(
@@ -659,7 +659,7 @@ internal fun MemberActions(
     val colors = MiuixTheme.colorScheme
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            Text(status, Modifier.weight(1f), fontSize = 14.sp, color = if (ready) colors.primary else colors.onSurfaceVariantSummary)
+            Text(status, Modifier.weight(1f), fontSize = FontSize.sub, color = if (ready) colors.primary else colors.onSurfaceVariantSummary)
             TextButton(
                 text = when { visible -> "收起"; ready -> "官网"; else -> "登录" },
                 onClick = onToggle,

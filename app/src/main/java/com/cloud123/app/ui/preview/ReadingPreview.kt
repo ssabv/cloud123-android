@@ -1,4 +1,5 @@
 package com.cloud123.app.ui.preview
+import com.cloud123.app.ui.theme.Control
 
 import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.Button
@@ -231,7 +232,7 @@ internal fun NfoContent(value: NfoInfo) {
             ) {
                 Text(
                     value.title.ifBlank { "NFO 影视信息" },
-                    fontSize = 22.sp,
+                    fontSize = FontSize.displaySmall,
                     fontWeight = FontWeight.Bold,
                     color = MiuixTheme.colorScheme.onSurface,
                 )
@@ -320,7 +321,7 @@ private fun ReaderToolbar(left: String, right: String, onClick: () -> Unit) {
             ),
             insideMargin = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
             minWidth = 0.dp,
-            minHeight = 34.dp,
+            minHeight = Control.touch,
         )
     }
 }
@@ -550,7 +551,7 @@ private fun MarkdownCode(block: MarkdownBlock.Code) {
         if (block.language.isNotBlank()) {
             Text(
                 block.language,
-                fontSize = 10.sp,
+                fontSize = FontSize.micro,
                 color = MiuixTheme.colorScheme.onSurfaceVariantActions,
                 modifier = Modifier.padding(bottom = 4.dp),
             )
@@ -559,7 +560,7 @@ private fun MarkdownCode(block: MarkdownBlock.Code) {
             lines.forEach { tokens ->
                 Text(
                     text = annotatedTokens(tokens, colors),
-                    fontSize = 12.5.sp,
+                    fontSize = FontSize.code,
                     lineHeight = 19.sp,
                     fontFamily = FontFamily.Monospace,
                     softWrap = false,
@@ -645,11 +646,11 @@ internal fun TreeContent(document: TreeDocument, expanded: MutableMap<String, Bo
                 colors = ButtonDefaults.buttonColors(color = Color.Transparent, disabledColor = Color.Transparent),
                 insideMargin = PaddingValues(start = (10 + row.depth * 14).dp, end = Space.md, top = 3.dp, bottom = 3.dp),
                 minWidth = 0.dp,
-                minHeight = 32.dp,
+                minHeight = Control.touch,
             ) {
                 Text(
                     text = if (!hasChildren) " " else if (open) "▾" else "▸",
-                    fontSize = 12.sp,
+                    fontSize = FontSize.caption,
                     color = MiuixTheme.colorScheme.onSurfaceVariantActions,
                     modifier = Modifier.width(16.dp),
                 )
@@ -853,7 +854,7 @@ private fun PreviewErrorState(message: String, onRetry: () -> Unit) {
                 ),
                 insideMargin = PaddingValues(horizontal = Space.lg, vertical = 8.dp),
                 minWidth = 0.dp,
-                minHeight = 34.dp,
+                minHeight = Control.touch,
             )
         }
     }

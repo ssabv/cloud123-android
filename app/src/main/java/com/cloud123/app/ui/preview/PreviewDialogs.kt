@@ -335,7 +335,7 @@ private fun PreviewError(message: String, onRetry: () -> Unit) {
                 colors = ButtonDefaults.textButtonColorsPrimary(),
                 insideMargin = PaddingValues(horizontal = Space.lg, vertical = 8.dp),
                 minWidth = 0.dp,
-                minHeight = 34.dp,
+                minHeight = Control.touch,
             )
         }
     }

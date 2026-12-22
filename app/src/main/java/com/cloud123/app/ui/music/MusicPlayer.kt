@@ -1,4 +1,5 @@
 package com.cloud123.app.ui.music
+import com.cloud123.app.ui.theme.FontSize
 
 import com.cloud123.app.data.music.Lyric
 import com.cloud123.app.data.AudioTags
@@ -179,8 +180,8 @@ internal fun MusicProgress(id: String, duration: Long, position: Long, onSeek: (
         enabled = duration > 0,
     )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(clock(value.toLong()), color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 12.sp)
-        Text(clock(duration), color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 12.sp)
+        Text(clock(value.toLong()), color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = FontSize.caption)
+        Text(clock(duration), color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = FontSize.caption)
     }
 }
 
@@ -222,8 +223,8 @@ internal fun MusicBarContent(
         Row(Modifier.padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Artwork(song, Modifier.size(42.dp), cover)
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                Text(title, color = colors.onSurface, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, fontSize = 12.sp,
+                Text(title, color = colors.onSurface, fontSize = FontSize.callout, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, fontSize = FontSize.caption,
                     color = colors.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             PlayButton(false, playing, loading, onToggle)
@@ -282,7 +283,7 @@ internal fun MusicPlayerContent(
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(tags.title.ifBlank { song.title }, color = colors.onSurface, fontSize = 23.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(tags.title.ifBlank { song.title }, color = colors.onSurface, fontSize = FontSize.trackTitle, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${tags.artist.ifBlank { song.artist }} · ${tags.album.ifBlank { song.album }}", color = colors.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             IconButton(onFavorite) { Icon(if (favorite) MiuixSymbols.favoritesFill else MiuixSymbols.favorites,
@@ -352,7 +353,7 @@ internal fun MusicMenuContent(
     val colors = MiuixTheme.colorScheme
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(panel, Modifier.weight(1f), color = colors.onSurface, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Text(panel, Modifier.weight(1f), color = colors.onSurface, fontWeight = FontWeight.Bold, fontSize = FontSize.title)
             if (panel == "播放队列") TextButton(
                 text = "清空 · ${queue.size} 首",
                 onClick = onClose,

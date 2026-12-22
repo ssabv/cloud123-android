@@ -529,7 +529,7 @@ private fun SummaryCard(
                         onClick = { onRecentClick(item) },
                         insideMargin = PaddingValues(horizontal = Space.sm, vertical = 6.dp),
                         minWidth = 0.dp,
-                        minHeight = 32.dp,
+                        minHeight = Control.touch,
                     ) {
                         Text(
                             item.name,
@@ -566,7 +566,7 @@ private fun FavoriteFilterChip(label: String, count: Int, selected: Boolean, onC
         colors = ButtonDefaults.buttonColors(color = if (selected) MiuixTheme.colorScheme.tertiaryContainer else MiuixTheme.colorScheme.secondaryContainer),
         insideMargin = PaddingValues(horizontal = Space.sm, vertical = 6.dp),
         minWidth = 0.dp,
-        minHeight = 32.dp,
+        minHeight = Control.touch,
     ) {
         Text(label, fontSize = FontSize.caption, color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface)
         Spacer(Modifier.width(5.dp))
@@ -661,7 +661,7 @@ private fun SelectionAction(label: String, icon: androidx.compose.ui.graphics.ve
         modifier = modifier,
         insideMargin = PaddingValues(vertical = 11.dp),
         minWidth = 0.dp,
-        minHeight = 32.dp,
+        minHeight = Control.touch,
     ) {
         Icon(icon, null, tint = MiuixTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
@@ -823,7 +823,7 @@ internal fun FavoriteGroupPickerSheet(
             modifier = Modifier.fillMaxWidth(),
             insideMargin = PaddingValues(vertical = 11.dp),
             minWidth = 0.dp,
-            minHeight = 32.dp,
+            minHeight = Control.touch,
         ) {
             Icon(MiuixSymbols.add, null, tint = MiuixTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(4.dp))

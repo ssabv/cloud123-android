@@ -94,7 +94,7 @@ fun OfflineList(
                 colors = ButtonDefaults.buttonColors(color = MiuixTheme.colorScheme.tertiaryContainer),
                 insideMargin = PaddingValues(horizontal = Space.sm, vertical = 6.dp),
                 minWidth = 0.dp,
-                minHeight = 32.dp,
+                minHeight = Control.touch,
             ) {
                 Icon(MiuixSymbols.add, contentDescription = null, tint = MiuixTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
@@ -155,7 +155,7 @@ fun OfflineList(
                             ),
                             insideMargin = PaddingValues(horizontal = Space.xs, vertical = 4.dp),
                             minWidth = 0.dp,
-                            minHeight = 34.dp,
+                            minHeight = Control.touch,
                         )
                     }
                 }
@@ -259,7 +259,7 @@ private fun TextAction(label: String, onClick: () -> Unit) {
         ),
         insideMargin = PaddingValues(horizontal = Space.xs, vertical = 6.dp),
         minWidth = 0.dp,
-        minHeight = 34.dp,
+        minHeight = Control.touch,
     )
 }
 

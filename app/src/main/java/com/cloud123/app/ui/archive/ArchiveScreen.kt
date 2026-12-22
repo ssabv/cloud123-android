@@ -400,7 +400,7 @@ internal fun ArchiveContent(
                             ),
                             insideMargin = PaddingValues(Space.xxs),
                             minWidth = 0.dp,
-                            minHeight = 34.dp,
+                            minHeight = Control.touch,
                         )
                     }
                 }
@@ -425,7 +425,7 @@ internal fun ArchiveContent(
                         ),
                         insideMargin = PaddingValues(Space.xxs),
                         minWidth = 0.dp,
-                        minHeight = 34.dp,
+                        minHeight = Control.touch,
                     )
                 }
             }
