@@ -72,15 +72,24 @@ internal fun ZyWindow(
     title: String,
     close: () -> Unit,
     actions: @Composable RowScope.() -> Unit = {},
+    useFullScreenLayer: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    FullScreenLayer(onClose = close) {
+    val page: @Composable () -> Unit = {
         ZyPageContent(
             title = title,
             close = close,
             actions = actions,
             content = content,
         )
+    }
+    if (!useFullScreenLayer) {
+        BackHandler { close() }
+    }
+    if (useFullScreenLayer) {
+        FullScreenLayer(onClose = close) { page() }
+    } else {
+        page()
     }
 }
 
@@ -110,7 +119,11 @@ internal fun Points(value: String, update: (String) -> Unit) {
 }
 
 @Composable
-internal fun ZyScreen(onClose: () -> Unit, initialQuery: String = "") {
+internal fun ZyScreen(
+    onClose: () -> Unit,
+    initialQuery: String = "",
+    useFullScreenLayer: Boolean = true,
+) {
     var showSettings by remember { mutableStateOf(false) }
     var keyword by remember { mutableStateOf(initialQuery.trim()) }
     if (showSettings) {
@@ -121,6 +134,7 @@ internal fun ZyScreen(onClose: () -> Unit, initialQuery: String = "") {
             onKeyword = { keyword = it },
             onClose = onClose,
             onOpenSettings = { showSettings = true },
+            useFullScreenLayer = useFullScreenLayer,
         )
     }
 }
@@ -168,6 +182,7 @@ internal fun ZySearch(
     onKeyword: (String) -> Unit,
     onClose: () -> Unit,
     onOpenSettings: () -> Unit,
+    useFullScreenLayer: Boolean = true,
 ) {
     var query by remember { mutableStateOf(keyword) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -186,6 +201,7 @@ internal fun ZySearch(
     ZyWindow(
         title = "臻影搜索",
         close = onClose,
+        useFullScreenLayer = useFullScreenLayer,
         actions = {
             PageIconButton(onClick = onOpenSettings) {
                 Icon(MiuixSymbols.settings, "臻影设置", Modifier.size(23.dp))
