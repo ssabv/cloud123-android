@@ -2,13 +2,14 @@ package com.cloud123.app.ui.zy
 
 import com.cloud123.app.ui.theme.MiuixSymbols
 import com.cloud123.app.ui.theme.FontSize
+import com.cloud123.app.ui.theme.Radius
+import com.cloud123.app.ui.theme.Space
 import androidx.compose.ui.text.style.TextOverflow
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -17,7 +18,6 @@ import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.Composable
@@ -45,7 +45,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
@@ -270,51 +269,173 @@ private fun FilmShares(film: Film, close: () -> Unit) {
             message = if (resources.isEmpty()) "该影片暂无 123 云盘分享" else "${resources.size} 条分享"
         } catch (e: CancellationException) { throw e } catch (_: Exception) { message = "读取分享失败，请重试" }
     }
-    ZyWindow(film.title, { if (saving == null) close() }) {
-        MemberPane(member)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(
-                text = "转存至「$name」",
-                onClick = { pick = true },
-                enabled = saving == null,
-                colors = ButtonDefaults.textButtonColors(color = Color.Transparent, textColor = MiuixTheme.colorScheme.primary),
-                insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                minWidth = 0.dp,
-            )
-            Spacer(Modifier.weight(1f))
-            TextButton(
-                text = "刷新",
-                onClick = { attempt++ },
-                enabled = saving == null,
-                colors = ButtonDefaults.textButtonColors(color = Color.Transparent, textColor = MiuixTheme.colorScheme.primary),
-                insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                minWidth = 0.dp,
+    ZyWindow(
+        title = "臻影详情",
+        close = { if (saving == null) close() },
+        actions = {
+            PageIconButton(onClick = { attempt++ }, enabled = saving == null) {
+                Icon(MiuixSymbols.refresh, "刷新分享", Modifier.size(23.dp))
+            }
+        },
+    ) {
+        Text(
+            text = film.title,
+            modifier = Modifier.fillMaxWidth().padding(top = Space.sm),
+            fontSize = FontSize.title,
+            fontWeight = FontWeight.Bold,
+            color = colors.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(Space.md))
+        Card(Modifier.fillMaxWidth()) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
+                verticalArrangement = Arrangement.spacedBy(Space.xxs),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        if (member.ready) MiuixSymbols.ok else MiuixSymbols.profile,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = if (member.ready) colors.primary else colors.onSurfaceVariantSummary,
+                    )
+                    Spacer(Modifier.width(Space.xs))
+                    Text("臻影登录", fontSize = FontSize.sub, fontWeight = FontWeight.Medium, color = colors.onSurface)
+                }
+                MemberPane(member)
+            }
+        }
+        Spacer(Modifier.height(Space.sm))
+        Card(Modifier.fillMaxWidth()) {
+            ArrowPreference(
+                title = "转存目标",
+                summary = name,
+                startAction = {
+                    Icon(
+                        MiuixSymbols.folder,
+                        contentDescription = null,
+                        modifier = Modifier.padding(end = Space.sm).size(22.dp),
+                        tint = colors.primary,
+                    )
+                },
+                onClick = { if (saving == null) pick = true },
             )
         }
-        Text(message, color = colors.onSurfaceVariantSummary, fontSize = 14.sp)
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(resources, key = { it.id }) { row ->
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.surface).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(row.title.ifBlank { film.title }, color = colors.onSurface, fontWeight = FontWeight.Bold)
-                    if (row.detail.isNotEmpty()) Text(row.detail, color = colors.primary)
-                    if (row.note.isNotEmpty()) Text(row.note, color = colors.onSurface, fontSize = 14.sp)
-                    Text(listOf(row.author, row.date, row.points).filter { it.isNotBlank() }.joinToString(" · "), color = colors.onSurfaceVariantSummary, fontSize = FontSize.footnote)
-                    val id = row.id to target
-                    Button(
-                        onClick = { if (id in pending) transfer(row) else confirm = row },
-                        enabled = saving == null && saved[id] != true && (id in pending || member.ready || row.id in unlocked),
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColorsPrimary(),
-                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    ) {
-                        Text(when {
-                            saving == row.id -> if (id in pending) "查询中…" else "转存中…"
-                            saved[id] == true -> "已转存"
-                            id in pending -> "查询转存进度"
-                            row.id in unlocked -> "转存"
-                            else -> "解锁并转存"
-                        }, color = MiuixTheme.colorScheme.onPrimary)
+        if (resources.isNotEmpty()) {
+            Text(
+                "${resources.size} 条分享",
+                modifier = Modifier.padding(top = Space.md, bottom = Space.xxs),
+                fontSize = FontSize.sub,
+                color = colors.onSurfaceVariantSummary,
+            )
+            if (message != "${resources.size} 条分享") {
+                Text(message, fontSize = FontSize.footnote, color = colors.onSurfaceVariantSummary)
+            }
+            LazyColumn(
+                Modifier.weight(1f),
+                contentPadding = PaddingValues(top = Space.xs, bottom = Space.md),
+                verticalArrangement = Arrangement.spacedBy(Space.sm),
+            ) {
+                items(resources, key = { it.id }) { row ->
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(Space.md),
+                            verticalArrangement = Arrangement.spacedBy(Space.sm),
+                        ) {
+                            Text(
+                                row.title.ifBlank { film.title },
+                                color = colors.onSurface,
+                                fontSize = FontSize.headline,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (row.detail.isNotBlank()) {
+                                Box(
+                                    Modifier
+                                        .clip(RoundedCornerShape(Radius.pill))
+                                        .background(colors.tertiaryContainer)
+                                        .padding(horizontal = Space.sm, vertical = Space.xxs),
+                                ) {
+                                    Text(
+                                        row.detail,
+                                        color = colors.primary,
+                                        fontSize = FontSize.caption,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            if (row.note.isNotBlank()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
+                                    Text("备注", fontSize = FontSize.caption, color = colors.onSurfaceVariantSummary)
+                                    Text(row.note, color = colors.onSurface, fontSize = FontSize.sub)
+                                }
+                            }
+                            val metadata = listOf(
+                                row.author.takeIf { it.isNotBlank() }?.let { "发布者 $it" },
+                                row.date.takeIf { it.isNotBlank() }?.let { "日期 $it" },
+                                row.points.takeIf { it.isNotBlank() }?.let { "积分 $it" },
+                            ).filterNotNull().joinToString(" · ")
+                            if (metadata.isNotBlank()) {
+                                Text(
+                                    metadata,
+                                    color = colors.onSurfaceVariantSummary,
+                                    fontSize = FontSize.footnote,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            val id = row.id to target
+                            Button(
+                                onClick = { if (id in pending) transfer(row) else confirm = row },
+                                enabled = saving == null && saved[id] != true && (id in pending || member.ready || row.id in unlocked),
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColorsPrimary(),
+                                insideMargin = PaddingValues(horizontal = Space.md, vertical = Space.xs),
+                            ) {
+                                Text(when {
+                                    saving == row.id -> if (id in pending) "查询中…" else "转存中…"
+                                    saved[id] == true -> "已转存"
+                                    id in pending -> "查询转存进度"
+                                    row.id in unlocked -> "转存"
+                                    else -> "解锁并转存"
+                                }, color = colors.onPrimary)
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            Box(
+                Modifier.fillMaxWidth().weight(1f).padding(horizontal = Space.xl),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(Space.xs),
+                ) {
+                    Icon(
+                        MiuixSymbols.cloudFill,
+                        contentDescription = null,
+                        modifier = Modifier.size(40.dp),
+                        tint = colors.onSurfaceVariantSummary,
+                    )
+                    Text(
+                        message,
+                        color = colors.onSurface,
+                        fontSize = FontSize.body,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                    if (message == "该影片暂无 123 云盘分享") {
+                        Text(
+                            "暂无可转存的资源",
+                            color = colors.onSurfaceVariantSummary,
+                            fontSize = FontSize.footnote,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
                     }
                 }
             }
