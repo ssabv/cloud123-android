@@ -36,6 +36,7 @@ import com.cloud123.app.ui.components.PageScaffold
 import com.cloud123.app.ui.components.FullScreenLayer
 import com.cloud123.app.ui.components.PageIconButton
 import com.cloud123.app.ui.components.CloudSearch
+import com.cloud123.app.ui.components.SelectionCheck
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -569,43 +570,130 @@ internal fun ZySettingsContent(
 ) {
     val colors = MiuixTheme.colorScheme
     PageScaffold(
-        title = "臻影站点",
+        title = "臻影设置",
         onBack = onClose,
-        modifier = Modifier.navigationBarsPadding().imePadding().padding(horizontal = 16.dp),
+        modifier = Modifier.navigationBarsPadding().imePadding(),
     ) {
-
-        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            memberPane()
-            Text("123 云盘与臻影分别登录。切换云盘账号时请核对网页登录的臻影账号。", fontSize = FontSize.footnote, color = colors.onSurfaceVariantSummary)
-            HorizontalDivider()
-            Text("转存", color = colors.onSurface, fontWeight = FontWeight.Bold)
-            Button(
-                onClick = onPick,
-                modifier = Modifier.fillMaxWidth(),
-                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            ) { Text("转存文件夹 · $name") }
-            Text("投稿默认值", color = colors.onSurface, fontWeight = FontWeight.Bold)
-            ZyChoice("投稿方式", listOf("自动", "半自动"), listOf(if (semi) "半自动" else "自动")) { onSemi(it == "半自动") }
-            Text(if (semi) "选择影片，核对资源标签后投稿。" else "匹配到唯一影片时自动填写，提交前可修改。",
-                color = colors.onSurfaceVariantSummary, fontSize = FontSize.footnote)
-            Points(points, onPoints)
-            ZyChoice("更新状态", ZyDraft.statuses, listOf(status)) { onStatus(it) }
-            TextField(
-                value = note,
-                onValueChange = onNote,
-                modifier = Modifier.fillMaxWidth(),
-                minLines = 2,
-                label = "附加备注",
-                useLabelAsPlaceholder = false,
+        Column(
+            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(Space.xs),
+        ) {
+            Text(
+                "臻影账号",
+                Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
+                fontSize = FontSize.headline,
+                fontWeight = FontWeight.Medium,
+                color = colors.onSurface,
             )
+            Card(Modifier.fillMaxWidth().padding(horizontal = Space.md)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = Space.sm, vertical = Space.xs)) {
+                    memberPane()
+                    Text(
+                        "123 云盘与臻影分别登录。切换云盘账号时请核对网页登录的臻影账号。",
+                        Modifier.padding(vertical = Space.xs),
+                        fontSize = FontSize.footnote,
+                        color = colors.onSurfaceVariantSummary,
+                    )
+                }
+            }
+
+            Text(
+                "转存",
+                Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
+                fontSize = FontSize.headline,
+                fontWeight = FontWeight.Medium,
+                color = colors.onSurface,
+            )
+            Card(Modifier.fillMaxWidth().padding(horizontal = Space.md)) {
+                ArrowPreference(
+                    title = "默认转存目录",
+                    summary = name,
+                    startAction = {
+                        Icon(
+                            MiuixSymbols.folder,
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = Space.sm).size(22.dp),
+                            tint = colors.primary,
+                        )
+                    },
+                    onClick = onPick,
+                )
+            }
+
+            Text(
+                "投稿默认值",
+                Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
+                fontSize = FontSize.headline,
+                fontWeight = FontWeight.Medium,
+                color = colors.onSurface,
+            )
+            Card(Modifier.fillMaxWidth().padding(horizontal = Space.md)) {
+                Column(Modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onSemi(!semi) }
+                            .padding(horizontal = Space.sm, vertical = Space.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SelectionCheck(selected = semi, onClick = { onSemi(!semi) })
+                        Column(Modifier.weight(1f).padding(start = Space.xs)) {
+                            Text("半自动投稿", color = colors.onSurface)
+                            Text(
+                                if (semi) "选择影片，核对资源标签后投稿。" else "匹配到唯一影片时自动填写，提交前可修改。",
+                                color = colors.onSurfaceVariantSummary,
+                                fontSize = FontSize.caption,
+                            )
+                        }
+                    }
+                    HorizontalDivider()
+                    Column(Modifier.fillMaxWidth().padding(horizontal = Space.sm, vertical = Space.sm)) {
+                        Points(points, onPoints)
+                        Text(
+                            "更新状态",
+                            Modifier.padding(top = Space.sm, bottom = Space.xxs),
+                            fontSize = FontSize.sub,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.onSurface,
+                        )
+                        ZyDraft.statuses.forEachIndexed { index, option ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable { onStatus(option) }
+                                    .padding(vertical = Space.xxs),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                SelectionCheck(selected = status == option, onClick = { onStatus(option) })
+                                Text(option, Modifier.padding(start = Space.xs), color = colors.onSurface)
+                            }
+                            if (index < ZyDraft.statuses.lastIndex) HorizontalDivider()
+                        }
+                    }
+                }
+            }
+
+            Text(
+                "附加备注",
+                Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
+                fontSize = FontSize.headline,
+                fontWeight = FontWeight.Medium,
+                color = colors.onSurface,
+            )
+            Card(Modifier.fillMaxWidth().padding(horizontal = Space.md)) {
+                TextField(
+                    value = note,
+                    onValueChange = onNote,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Space.sm, vertical = Space.xs),
+                    minLines = 2,
+                    label = "附加备注",
+                    useLabelAsPlaceholder = false,
+                )
+            }
             Button(
                 onClick = onSave,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
                 enabled = points.toIntOrNull() != null,
                 colors = ButtonDefaults.buttonColorsPrimary(),
-                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            ) { Text("保存默认值", color = MiuixTheme.colorScheme.onPrimary) }
-            Spacer(Modifier.height(18.dp))
+                insideMargin = PaddingValues(horizontal = Space.md, vertical = Space.xs),
+            ) { Text("保存默认值", color = colors.onPrimary) }
+            Spacer(Modifier.height(Space.xxl))
         }
     }
 }
