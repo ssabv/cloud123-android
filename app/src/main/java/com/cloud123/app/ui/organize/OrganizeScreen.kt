@@ -3542,7 +3542,8 @@ internal fun OrganizeDetailScreen(
                                     SeasonStrategyKind.entries.forEach { kind ->
                                         val current = item.strategyKind == kind.name
                                         BasicComponent(
-                                            title = (if (current) "✓ " else "") + kind.label,
+                                            title = kind.label,
+                                            endActions = { if (current) Icon(MiuixSymbols.ok, "已选择", tint = MiuixTheme.colorScheme.primary) },
                                             onClick = {
                                                 strategyMenu = false
                                                 onApplyStrategy(

@@ -220,7 +220,7 @@ internal fun LoginContent(
             Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(Space.md)) {
                 Column(verticalArrangement = Arrangement.spacedBy(if (compact) Space.sm else Space.md)) {
                     LoginField(
-                        icon = MiuixSymbols.profile,
+                        icon = MiuixSymbols.profileOutline,
                         value = passport,
                         placeholder = "手机号或邮箱",
                         imeAction = ImeAction.Next,

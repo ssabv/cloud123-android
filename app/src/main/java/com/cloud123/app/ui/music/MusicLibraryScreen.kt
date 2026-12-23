@@ -236,7 +236,7 @@ internal fun MusicLibraryContent(
             progress.isNotBlank() -> LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp))
             error.isNotBlank() || tracks.isEmpty() -> Column(Modifier.weight(1f).fillMaxWidth().padding(28.dp),
                 verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(MiuixSymbols.music2, null, Modifier.size(68.dp), tint = colors.primary)
+                Icon(MiuixSymbols.music1, null, Modifier.size(68.dp), tint = colors.primary)
                 Spacer(Modifier.height(14.dp))
                 Text(when { error.isNotEmpty() -> error; root.isBlank() -> "选择你的音乐目录"; else -> "这里还没有音乐" },
                     color = colors.onSurface, fontWeight = FontWeight.SemiBold, fontSize = FontSize.title)
@@ -290,7 +290,7 @@ internal fun MusicLibraryContent(
                         enabled = list.isNotEmpty(),
                         colors = ButtonDefaults.buttonColors(color = Color.Transparent),
                         insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    ) { Icon(MiuixSymbols.replace, null); Text(" 随机") }
+                    ) { Icon(MiuixSymbols.shuffle, null); Text(" 随机") }
                 }
                 key(tab, selected, root) {
                     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 12.dp)) {

@@ -105,7 +105,7 @@ fun OfflineList(
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(
-                        MiuixSymbols.sort2,
+                        MiuixSymbols.download,
                         contentDescription = null,
                         modifier = Modifier.size(56.dp),
                         tint = MiuixTheme.colorScheme.onSurfaceVariantActions,

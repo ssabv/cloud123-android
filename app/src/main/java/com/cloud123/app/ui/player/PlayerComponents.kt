@@ -535,7 +535,7 @@ fun HudCard(hud: HudState, modifier: Modifier = Modifier) {
             "brightness" -> MiuixSymbols.displayBrightness
             "volume" -> MiuixSymbols.volumeUp
             "speed" -> MiuixSymbols.playbackSpeed
-            else -> if (hud.direction >= 0) MiuixSymbols.forward else MiuixSymbols.back
+            else -> if (hud.direction >= 0) MiuixSymbols.jumpNext else MiuixSymbols.jumpPrevious
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
             Icon(icon, null, tint = MediaText, modifier = Modifier.size(18.dp))

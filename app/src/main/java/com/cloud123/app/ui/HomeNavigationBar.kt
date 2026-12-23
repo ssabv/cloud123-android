@@ -71,9 +71,9 @@ internal fun HomeNavigationBar(
     val items = remember {
         listOf(
             GlassNavigationItem(MiuixSymbols.folder, "文件", "文件"),
-            GlassNavigationItem(MiuixSymbols.movie, "媒体库", "媒体库"),
+            GlassNavigationItem(MiuixSymbols.video, "媒体库", "媒体库"),
             GlassNavigationItem(MiuixSymbols.transfer, "传输", "传输"),
-            GlassNavigationItem(MiuixSymbols.profile, "我的", "我的"),
+            GlassNavigationItem(MiuixSymbols.profileOutline, "我的", "我的"),
         )
     }
     val toggleFiles by rememberUpdatedState(onLongPressFiles)

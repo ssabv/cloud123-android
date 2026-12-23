@@ -1753,18 +1753,18 @@ private val FILTER_OPTIONS = listOf(
     FilterOption(FileTypeFilter.FOLDER, "文件夹", MiuixSymbols.folder),
     FilterOption(FileTypeFilter.DOCUMENT, "文档", MiuixSymbols.document),
     FilterOption(FileTypeFilter.IMAGE, "图片", MiuixSymbols.image),
-    FilterOption(FileTypeFilter.VIDEO, "视频", MiuixSymbols.play),
+    FilterOption(FileTypeFilter.VIDEO, "视频", MiuixSymbols.video),
     FilterOption(FileTypeFilter.AUDIO, "音频", MiuixSymbols.music1),
-    FilterOption(FileTypeFilter.APPLICATION, "程序", MiuixSymbols.appData),
+    FilterOption(FileTypeFilter.APPLICATION, "程序", MiuixSymbols.gridView),
     FilterOption(FileTypeFilter.ARCHIVE, "压缩包", MiuixSymbols.compress),
     FilterOption(FileTypeFilter.DISC, "光盘", MiuixSymbols.album1),
-    FilterOption(FileTypeFilter.TORRENT, "种子", MiuixSymbols.sort2),
+    FilterOption(FileTypeFilter.TORRENT, "种子", MiuixSymbols.download),
     FilterOption(FileTypeFilter.SUBTITLE, "字幕", MiuixSymbols.editSubtitle),
     FilterOption(FileTypeFilter.GAME, "游戏", MiuixSymbols.gameConsole),
     FilterOption(FileTypeFilter.DESIGN, "设计", MiuixSymbols.doodlePen),
     FilterOption(FileTypeFilter.SYSTEM, "系统", MiuixSymbols.settings),
     FilterOption(FileTypeFilter.CODE, "代码", MiuixSymbols.htmlViewer),
-    FilterOption(FileTypeFilter.OTHER, "其他", MiuixSymbols.more),
+    FilterOption(FileTypeFilter.OTHER, "其他", MiuixSymbols.file),
 )
 
 /**
@@ -1860,8 +1860,21 @@ internal fun SortMenuPanel(sortKey: SortKey, ascending: Boolean, onPick: (SortKe
     ) {
         SORT_DIMENSIONS.forEachIndexed { index, dimension ->
             BasicComponent(
-                title = dimension.key.label + if (sortKey == dimension.key) { if (ascending) " ↑" else " ↓" } else "",
-                endActions = { if (sortKey == dimension.key) Icon(MiuixSymbols.ok, "已选择", tint = MiuixTheme.colorScheme.primary) },
+                title = dimension.key.label,
+                endActions = {
+                    if (sortKey == dimension.key) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                if (ascending) MiuixSymbols.expandLess else MiuixSymbols.expandMore1,
+                                if (ascending) "升序" else "降序",
+                                modifier = Modifier.size(18.dp),
+                                tint = MiuixTheme.colorScheme.primary,
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Icon(MiuixSymbols.ok, "已选择", modifier = Modifier.size(20.dp), tint = MiuixTheme.colorScheme.primary)
+                        }
+                    }
+                },
                 onClick = {
                     if (sortKey == dimension.key) {
                         onPick(dimension.key, !ascending)

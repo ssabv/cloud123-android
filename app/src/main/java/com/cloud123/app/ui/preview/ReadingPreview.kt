@@ -69,6 +69,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonElement
+import top.yukonga.miuix.kmp.basic.Icon
+import com.cloud123.app.ui.theme.MiuixSymbols
 
 private const val MAX_HIGHLIGHT_LINES = 20_000
 private const val MAX_PRETTY_JSON_CHARS = 4 * 1024 * 1024
@@ -648,12 +650,16 @@ internal fun TreeContent(document: TreeDocument, expanded: MutableMap<String, Bo
                 minWidth = 0.dp,
                 minHeight = Control.touch,
             ) {
-                Text(
-                    text = if (!hasChildren) " " else if (open) "▾" else "▸",
-                    fontSize = FontSize.caption,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantActions,
-                    modifier = Modifier.width(16.dp),
-                )
+                Box(Modifier.width(16.dp), contentAlignment = Alignment.Center) {
+                    if (hasChildren) {
+                        Icon(
+                            imageVector = if (open) MiuixSymbols.expandMore1 else MiuixSymbols.chevronForward,
+                            contentDescription = if (open) "收起" else "展开",
+                            modifier = Modifier.size(13.dp),
+                            tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                        )
+                    }
+                }
                 Text(
                     text = node.label,
                     fontSize = FontSize.footnote,

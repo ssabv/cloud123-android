@@ -223,7 +223,7 @@ private fun MarkdownToolbar(
         ToolButton(MiuixSymbols.listView, "无序列表", onBullet)
         ToolButton("1.", "有序列表", onOrdered)
         ToolButton(MiuixSymbols.link, "链接", onLink)
-        ToolButton(MiuixSymbols.remove1, "分隔线", onDivider)
+        ToolButton(MiuixSymbols.minus, "分隔线", onDivider)
     }
 }
 

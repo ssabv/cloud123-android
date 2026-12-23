@@ -88,6 +88,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.io.File
+import top.yukonga.miuix.kmp.icon.symbol.BookCourseSchedule
+import top.yukonga.miuix.kmp.icon.symbol.GridView
+import top.yukonga.miuix.kmp.icon.symbol.IdCard
+import top.yukonga.miuix.kmp.icon.symbol.Link
+import top.yukonga.miuix.kmp.icon.symbol.Security2
 
 @Composable
 fun SettingsScreen(
@@ -314,14 +319,14 @@ internal fun SettingsContent(
                 )
             }
             PreferenceGroup("关于") {
-                PreferenceEntry(MiuixIcons.Symbol.AppData, "应用", "123云盘 · 第三方客户端")
-                PreferenceEntry(MiuixIcons.Symbol.Info, "身份", "非官方，与官方无关联")
-                PreferenceEntry(MiuixIcons.Symbol.Info, "隐私说明", onClick = onOpenPrivacy)
-                PreferenceEntry(MiuixIcons.Symbol.Info, "第三方许可", onClick = onOpenLicenses)
+                PreferenceEntry(MiuixIcons.Symbol.GridView, "应用", "123云盘 · 第三方客户端")
+                PreferenceEntry(MiuixIcons.Symbol.IdCard, "身份", "非官方，与官方无关联")
+                PreferenceEntry(MiuixIcons.Symbol.Security2, "隐私说明", onClick = onOpenPrivacy)
+                PreferenceEntry(MiuixIcons.Symbol.BookCourseSchedule, "第三方许可", onClick = onOpenLicenses)
                 PreferenceEntry(MiuixIcons.Symbol.Info, "版本", BuildConfig.VERSION_NAME)
                 val context = LocalContext.current
                 PreferenceEntry(
-                    MiuixIcons.Symbol.Info,
+                    MiuixIcons.Symbol.Link,
                     "GitHub 仓库",
                     onClick = {
                         runCatching {

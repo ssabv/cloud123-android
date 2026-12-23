@@ -9,8 +9,8 @@ import top.yukonga.miuix.kmp.icon.symbol.Email
 import top.yukonga.miuix.kmp.icon.symbol.IdCard
 import top.yukonga.miuix.kmp.icon.symbol.Lock
 import top.yukonga.miuix.kmp.icon.symbol.Phone
-import top.yukonga.miuix.kmp.icon.symbol.Profile
-import top.yukonga.miuix.kmp.icon.symbol.SecurityStatus
+import top.yukonga.miuix.kmp.icon.symbol.Contacts
+import top.yukonga.miuix.kmp.icon.symbol.Security2
 import com.cloud123.app.ui.components.PageMessage
 import com.cloud123.app.ui.components.LogoutDialog
 import androidx.compose.ui.graphics.Color
@@ -459,7 +459,7 @@ internal fun PersonalInfoContent(
                     PreferenceGroup("账号资料") {
                         BasicComponent(
                             title = "设置头像",
-                            startAction = { PreferenceIcon(MiuixIcons.Symbol.Profile) },
+                            startAction = { PreferenceIcon(MiuixIcons.Symbol.Contacts) },
                             onClick = onAvatar,
                             endActions = {
                                 Box(
@@ -533,7 +533,7 @@ internal fun PersonalInfoContent(
 
                     PreferenceGroup("身份信息") {
                         PreferenceEntry(
-                            symbol = MiuixIcons.Symbol.SecurityStatus,
+                            symbol = MiuixIcons.Symbol.Security2,
                             title = "实名认证",
                             value = if (profile.authentication) "已认证" else "未认证",
                             onClick = onIdentity,

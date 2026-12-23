@@ -159,7 +159,7 @@ fun CommunityLoginDialog(
                     enabled = zoomPercent > 25,
                     modifier = Modifier.size(40.dp),
                 ) {
-                    Icon(MiuixSymbols.remove1, "缩小网页", tint = colors.onSurfaceVariantSummary)
+                    Icon(MiuixSymbols.minus, "缩小网页", tint = colors.onSurfaceVariantSummary)
                 }
                 TextButton(
                     text = "$zoomPercent%",

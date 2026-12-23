@@ -968,8 +968,8 @@ internal fun ColumnScope.FileActionsContent(
         if (!file.isFolder && onDownload != null) add(MiuixSymbols.download to ("下载" to onDownload))
         if (onShare != null) add(MiuixSymbols.share to ("分享" to onShare))
         if (com.cloud123.app.ui.zy.canSubmit(file)) {
-            add(MiuixSymbols.share to ("投稿到社区" to { communitySubmitting = true }))
-            if (onShare != null) add(MiuixSymbols.share to ("投稿到臻影" to { submitting = true }))
+            add(MiuixSymbols.community to ("投稿到社区" to { communitySubmitting = true }))
+            if (onShare != null) add(MiuixSymbols.cinematicEffect to ("投稿到臻影" to { submitting = true }))
         }
         if (onCopy != null) add(MiuixSymbols.copy to ("复制到" to onCopy))
         if (onMoveToSafeBox != null) add(MiuixSymbols.security1 to ("移入保险箱" to onMoveToSafeBox))
@@ -1044,13 +1044,13 @@ internal fun ColumnScope.FileCreateContent(
             onPickFolder = onPickFolder,
         )
         CreateOptionRow(
-            icon = MiuixSymbols.photos,
+            icon = MiuixSymbols.image,
             title = "上传照片/视频",
             subtitle = "自动识别 JPEG 动态照片，其他格式保留原文件",
             onClick = onPickPhoto,
         )
         CreateOptionRow(
-            icon = MiuixSymbols.photos,
+            icon = MiuixSymbols.video,
             title = "上传动态照片配对",
             subtitle = "先选图片，再选对应短视频，文件名可不同",
             onClick = onPickLivePair,

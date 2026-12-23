@@ -310,8 +310,8 @@ internal fun MusicPlayerContent(
                 ) {
                     Icon(
                         imageVector = when (order) {
-                            PlayOrder.LOOP, PlayOrder.ONE -> MiuixSymbols.cycle
-                            PlayOrder.RANDOM -> MiuixSymbols.replace
+                            PlayOrder.LOOP, PlayOrder.ONE -> MiuixSymbols.repeat
+                            PlayOrder.RANDOM -> MiuixSymbols.shuffle
                             PlayOrder.SEQUENCE -> MiuixSymbols.listView
                         },
                         contentDescription = order.label,

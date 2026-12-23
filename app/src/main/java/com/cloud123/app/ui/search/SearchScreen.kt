@@ -918,20 +918,20 @@ private data class SearchTypeEntry(
 
 private val SEARCH_TYPES = listOf(
     SearchTypeEntry("图片", MiuixSymbols.image, FileTypeFilter.IMAGE),
-    SearchTypeEntry("视频", MiuixSymbols.play, FileTypeFilter.VIDEO),
+    SearchTypeEntry("视频", MiuixSymbols.video, FileTypeFilter.VIDEO),
     SearchTypeEntry("音频", MiuixSymbols.music1, FileTypeFilter.AUDIO),
     SearchTypeEntry("压缩包", MiuixSymbols.compress, FileTypeFilter.ARCHIVE),
     SearchTypeEntry("文档", MiuixSymbols.document, FileTypeFilter.DOCUMENT),
     SearchTypeEntry("文件夹", MiuixSymbols.folder, FileTypeFilter.FOLDER),
-    SearchTypeEntry("程序", MiuixSymbols.appData, FileTypeFilter.APPLICATION),
+    SearchTypeEntry("程序", MiuixSymbols.gridView, FileTypeFilter.APPLICATION),
     SearchTypeEntry("光盘", MiuixSymbols.album1, FileTypeFilter.DISC),
     SearchTypeEntry("字幕", MiuixSymbols.editSubtitle, FileTypeFilter.SUBTITLE),
     SearchTypeEntry("游戏", MiuixSymbols.gameConsole, FileTypeFilter.GAME),
     SearchTypeEntry("设计", MiuixSymbols.doodlePen, FileTypeFilter.DESIGN),
     SearchTypeEntry("系统", MiuixSymbols.settings, FileTypeFilter.SYSTEM),
     SearchTypeEntry("代码", MiuixSymbols.htmlViewer, FileTypeFilter.CODE),
-    SearchTypeEntry("种子", MiuixSymbols.sort2, FileTypeFilter.TORRENT),
-    SearchTypeEntry("其他", MiuixSymbols.more, FileTypeFilter.OTHER),
+    SearchTypeEntry("种子", MiuixSymbols.download, FileTypeFilter.TORRENT),
+    SearchTypeEntry("其他", MiuixSymbols.file, FileTypeFilter.OTHER),
 )
 
 @Composable

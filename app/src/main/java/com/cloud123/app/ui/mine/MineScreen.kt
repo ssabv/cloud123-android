@@ -96,6 +96,10 @@ import com.cloud123.app.ui.theme.Radius
 import com.cloud123.app.ui.theme.Space
 import kotlinx.coroutines.delay
 import java.util.Locale
+import top.yukonga.miuix.kmp.icon.symbol.Community
+import top.yukonga.miuix.kmp.icon.symbol.Music1
+import top.yukonga.miuix.kmp.icon.symbol.Tune
+import top.yukonga.miuix.kmp.icon.symbol.Waiting
 
 /**
  * 我的：与鸿蒙 MineView 同版的「资料 + 容量合并卡 + 快捷入口 + 单卡设置列表」。
@@ -321,8 +325,8 @@ internal fun MineContent(
             actions = {
                 val themeIcon = when (themeMode) {
                     ThemeMode.LIGHT -> MiuixSymbols.displayBrightness
-                    ThemeMode.DARK -> MiuixSymbols.sleep
-                    ThemeMode.SYSTEM -> MiuixSymbols.theme
+                    ThemeMode.DARK -> MiuixSymbols.moon
+                    ThemeMode.SYSTEM -> MiuixSymbols.phone
                 }
                 Box {
                     Card(
@@ -349,8 +353,8 @@ internal fun MineContent(
                     ) {
                         listOf(
                             ThemeMode.LIGHT to MiuixSymbols.displayBrightness,
-                            ThemeMode.DARK to MiuixSymbols.sleep,
-                            ThemeMode.SYSTEM to MiuixSymbols.theme,
+                            ThemeMode.DARK to MiuixSymbols.moon,
+                            ThemeMode.SYSTEM to MiuixSymbols.phone,
                         ).forEach { (mode, icon) ->
                             AnchoredActionMenuItem(
                                 text = mode.label,
@@ -504,11 +508,11 @@ internal fun MineContent(
             }
 
             PreferenceGroup("媒体与播放") {
-                PreferenceEntry(MiuixIcons.Symbol.Music2, "音乐库", onClick = onOpenMusic)
+                PreferenceEntry(MiuixIcons.Symbol.Music1, "音乐库", onClick = onOpenMusic)
                 PreferenceEntry(MiuixIcons.Symbol.CinematicEffect, "臻影站点", onClick = onOpenZy)
-                PreferenceEntry(MiuixIcons.Symbol.MoreConnections, "社区搜索", onClick = onOpenCommunity)
-                PreferenceEntry(MiuixIcons.Symbol.Play, "播放记录", onClick = onOpenPlaybackHistory)
-                PreferenceEntry(MiuixIcons.Symbol.Settings, "播放设置", onClick = onOpenPlaybackSettings)
+                PreferenceEntry(MiuixIcons.Symbol.Community, "社区搜索", onClick = onOpenCommunity)
+                PreferenceEntry(MiuixIcons.Symbol.Waiting, "播放记录", onClick = onOpenPlaybackHistory)
+                PreferenceEntry(MiuixIcons.Symbol.Tune, "播放设置", onClick = onOpenPlaybackSettings)
             }
             PreferenceGroup("整理与备份") {
                 PreferenceEntry(MiuixIcons.Symbol.Rocket, "秒传与转存", onClick = onOpenSharedLink)

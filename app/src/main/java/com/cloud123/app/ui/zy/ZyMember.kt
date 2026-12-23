@@ -492,7 +492,7 @@ private fun ZyMemberLoginDialog(member: ZyMember) {
                     enabled = member.zoomPercent > 50,
                     modifier = Modifier.size(40.dp),
                 ) {
-                    Icon(MiuixSymbols.remove1, "缩小网页", tint = colors.onSurfaceVariantSummary)
+                    Icon(MiuixSymbols.minus, "缩小网页", tint = colors.onSurfaceVariantSummary)
                 }
                 TextButton(
                     text = "${member.zoomPercent}%",

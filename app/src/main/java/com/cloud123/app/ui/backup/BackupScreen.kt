@@ -63,6 +63,7 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.cloud123.app.ui.theme.MiuixSymbols
 
 @Composable
 fun BackupScreen(onClose: () -> Unit) {
@@ -258,14 +259,14 @@ internal fun BackupContent(
         modifier = Modifier.navigationBarsPadding().padding(bottom = Space.xxl),
     ) {
         PreferenceGroup("本地备份") {
-            PreferenceEntry(
-                symbol = MiuixIcons.Symbol.Backup,
+            ArrowPreference(
                 title = "导出备份到本地",
+                startAction = { Icon(MiuixSymbols.exportData, null, tint = MiuixTheme.colorScheme.onBackground) },
                 onClick = onExport,
             )
-            PreferenceEntry(
-                symbol = MiuixIcons.Symbol.Import,
+            ArrowPreference(
                 title = "从本地导入备份",
+                startAction = { Icon(MiuixSymbols.importData, null, tint = MiuixTheme.colorScheme.onBackground) },
                 onClick = onImport,
             )
         }

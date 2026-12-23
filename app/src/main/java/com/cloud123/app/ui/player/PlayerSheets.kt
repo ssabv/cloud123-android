@@ -687,9 +687,9 @@ internal fun PlayerQuickChoices(
 ) {
     QuickRow(MiuixSymbols.processor, "解码方式", if (hwdec) "硬件解码" else "软件解码") { onOpenMenu(PlayerMenu.DECODE) }
     QuickRow(MiuixSymbols.screenSize, "画面缩放", fillMode.label) { onOpenMenu(PlayerMenu.SCALE) }
-    QuickRow(MiuixSymbols.cycle, "播放模式", playMode.label) { onOpenMenu(PlayerMenu.PLAY_MODE) }
+    QuickRow(MiuixSymbols.repeat, "播放模式", playMode.label) { onOpenMenu(PlayerMenu.PLAY_MODE) }
     QuickRow(
-        MiuixSymbols.sleep,
+        MiuixSymbols.timer,
         "定时关闭",
         when {
             sleepMinutes > 0 -> "$sleepMinutes 分钟"

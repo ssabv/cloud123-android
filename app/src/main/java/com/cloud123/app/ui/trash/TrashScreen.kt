@@ -430,7 +430,7 @@ internal fun TrashContent(
                 state.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
-                            imageVector = MiuixSymbols.clear,
+                            imageVector = MiuixSymbols.delete,
                             contentDescription = null,
                             modifier = Modifier.size(54.dp),
                             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.4f),

@@ -689,7 +689,7 @@ private fun EmptyLibrary(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = MiuixSymbols.tune,
+                imageVector = MiuixSymbols.video,
                 contentDescription = null,
                 tint = MiuixTheme.colorScheme.primary,
                 modifier = Modifier.size(40.dp),
@@ -1665,7 +1665,7 @@ internal fun MediaSettingsContent(
         }
         Column(Modifier.fillMaxWidth()) {
             LibrarySettingAction(
-                icon = MiuixSymbols.cycle,
+                icon = MiuixSymbols.refresh,
                 title = "全量重扫",
                 subtitle = "重新读取剧集列表，查找新增集数，耗时较长",
                 enabled = scanEnabled,

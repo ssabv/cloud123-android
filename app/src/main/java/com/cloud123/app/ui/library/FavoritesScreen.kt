@@ -999,12 +999,20 @@ internal fun FavoritesContent(
                                             onSort(dimension.key, if (selected) !ascending else dimension.defaultAscending)
                                             onSortOpen(false)
                                         },
-                                        endActions = { if (selected) Icon(
+                                        endActions = {
+                                            if (selected) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Icon(
                                                         if (ascending) MiuixSymbols.expandLess else MiuixSymbols.expandMore1,
-                                                        null,
-                                                        tint = MiuixTheme.colorScheme.primary,
+                                                        if (ascending) "升序" else "降序",
                                                         modifier = Modifier.size(18.dp),
-                                                    ) },
+                                                        tint = MiuixTheme.colorScheme.primary,
+                                                    )
+                                                    Spacer(Modifier.width(6.dp))
+                                                    Icon(MiuixSymbols.ok, "已选择", modifier = Modifier.size(20.dp), tint = MiuixTheme.colorScheme.primary)
+                                                }
+                                            }
+                                        },
                                         titleColor = BasicComponentDefaults.titleColor(if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface),
                                     )
                                 }
