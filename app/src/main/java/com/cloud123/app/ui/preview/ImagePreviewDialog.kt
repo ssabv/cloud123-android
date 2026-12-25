@@ -1,4 +1,5 @@
 package com.cloud123.app.ui.preview
+import com.cloud123.app.ui.userMessage
 import com.cloud123.app.ui.theme.FontSize
 
 import com.cloud123.app.ui.theme.MiuixSymbols
@@ -186,7 +187,7 @@ private fun ImageSlide(
                 filePreviewImageUrl(file.copy(downloadUrl = MediaSourceRepository.downloadInfo(file)))
             }
         } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { resolutionError = e.message ?: "无法读取图片地址" }
+        catch (e: Exception) { resolutionError = e.userMessage("无法读取图片地址") }
         finally { resolving = false }
     }
     val context = LocalContext.current
@@ -321,7 +322,7 @@ private fun LivePhotoStage(file: PanFile, onClose: () -> Unit) {
         try {
             url = if (attempt == 0 && MediaSourceRepository.isDirectMediaUrl(file.liveLink)) file.liveLink else AppGraph.files.livePhotoLink(file.id)
         } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { error = e.message ?: "动态照片加载失败" }
+        catch (e: Exception) { error = e.userMessage("动态照片加载失败") }
     }
     val player = remember(url, attempt) {
         if (url.isEmpty()) null else ExoPlayer.Builder(context)

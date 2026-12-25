@@ -1,5 +1,6 @@
 package com.cloud123.app.ui.organize
 
+import com.cloud123.app.ui.userMessage
 import androidx.compose.runtime.key
 import com.cloud123.app.ui.theme.MiuixSymbols
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -187,7 +188,7 @@ fun OrganizeCategoryRulesScreen(
         if (!commit()) return
         val lines = allRules.map { it.serialize() }
         try { com.cloud123.app.core.OrganizeCategories.validate(lines) }
-        catch (failure: IllegalArgumentException) { error = failure.message.orEmpty(); return }
+        catch (failure: IllegalArgumentException) { error = failure.userMessage("分类规则无效，请检查条件"); return }
         onSave(lines)
     }
 

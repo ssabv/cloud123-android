@@ -1,5 +1,6 @@
 package com.cloud123.app.ui.login
 
+import com.cloud123.app.ui.displayMessage
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -34,7 +35,7 @@ class LoginViewModel(private val auth: AuthRepository) : ViewModel() {
                 ""
             }
             is LoginOutcome.NeedVerify -> "安全验证未通过，请重新获取验证码"
-            is LoginOutcome.Failure -> outcome.message
+            is LoginOutcome.Failure -> outcome.message.displayMessage("登录失败，请检查账号和网络后重试")
         }
     }
 
@@ -53,7 +54,7 @@ class LoginViewModel(private val auth: AuthRepository) : ViewModel() {
                         errorText = ""
                     }
                 }
-                is LoginOutcome.Failure -> errorText = outcome.message
+                is LoginOutcome.Failure -> errorText = outcome.message.displayMessage("登录失败，请检查账号和网络后重试")
             }
             busy = false
         }

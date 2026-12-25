@@ -1,5 +1,6 @@
 package com.cloud123.app.ui.settings
 
+import com.cloud123.app.ui.userMessage
 import com.cloud123.app.ui.components.PageMessage
 import com.cloud123.app.ui.components.LogoutDialog
 import com.cloud123.app.ui.components.PreferenceGroup
@@ -149,7 +150,7 @@ fun SettingsScreen(
                 } catch (cancel: kotlinx.coroutines.CancellationException) {
                     throw cancel
                 } catch (error: Exception) {
-                    toast = error.message ?: "检查更新失败，请稍后重试"
+                    toast = error.userMessage("检查更新失败，请稍后重试")
                 } finally {
                     checkingUpdate = false
                 }
@@ -205,7 +206,7 @@ fun SettingsScreen(
                 } catch (cancel: kotlinx.coroutines.CancellationException) {
                     throw cancel
                 } catch (error: Exception) {
-                    updateError = error.message ?: "下载或校验失败，请重试"
+                    updateError = error.userMessage("下载或校验失败，请重试")
                 } finally {
                     updateDownloading = false
                 }

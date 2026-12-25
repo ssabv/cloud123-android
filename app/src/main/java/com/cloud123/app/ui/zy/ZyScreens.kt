@@ -1,5 +1,6 @@
 package com.cloud123.app.ui.zy
 
+import com.cloud123.app.ui.userMessage
 import com.cloud123.app.ui.theme.MiuixSymbols
 import com.cloud123.app.ui.theme.FontSize
 import com.cloud123.app.ui.theme.Control
@@ -294,7 +295,7 @@ private fun FilmShares(film: Film, close: () -> Unit) {
                 message = if (row.id in unlocked) {
                     "已解锁，转存未完成，请先检查「$destinationName」"
                 } else {
-                    e.message?.take(120) ?: "解锁失败"
+                    e.userMessage("解锁失败")
                 }
             } finally {
                 saving = null

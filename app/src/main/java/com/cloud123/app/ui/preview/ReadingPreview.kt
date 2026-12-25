@@ -1,4 +1,5 @@
 package com.cloud123.app.ui.preview
+import com.cloud123.app.ui.userMessage
 import com.cloud123.app.ui.theme.Control
 
 import top.yukonga.miuix.kmp.basic.Badge
@@ -94,7 +95,7 @@ fun ReadingPreviewDialog(
             val bytes = downloadPreviewBytes(file, MAX_TEXT_BYTES.toLong())
             decodeText(bytes)
         }.onSuccess { text = it }
-            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; error = it.message ?: "文本加载失败" }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; error = it.userMessage("文本加载失败") }
     }
 
     val content = text

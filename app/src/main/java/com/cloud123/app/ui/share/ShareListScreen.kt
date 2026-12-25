@@ -1,5 +1,6 @@
 package com.cloud123.app.ui.share
 
+import com.cloud123.app.ui.userMessage
 import com.cloud123.app.ui.components.copyPlainText
 
 import androidx.compose.runtime.rememberCoroutineScope
@@ -142,7 +143,7 @@ class ShareListViewModel(private val api: ShareApi) : ViewModel() {
                 .onFailure { error ->
                     if (error is kotlinx.coroutines.CancellationException) throw error
                     if (requestSeq != seq) return@onFailure
-                    state = state.copy(loading = false, error = error.message ?: "加载失败")
+                    state = state.copy(loading = false, error = error.userMessage("加载失败"))
                 }
         }
     }
@@ -203,7 +204,7 @@ class ShareListViewModel(private val api: ShareApi) : ViewModel() {
                 .onFailure { error ->
                     if (error is kotlinx.coroutines.CancellationException) throw error
                     if (requestSeq != seq) return@onFailure
-                    state = state.copy(loadingMore = false, loadMoreError = error.message ?: "加载更多失败")
+                    state = state.copy(loadingMore = false, loadMoreError = error.userMessage("加载更多失败"))
                 }
         }
     }
@@ -284,7 +285,7 @@ class ShareListViewModel(private val api: ShareApi) : ViewModel() {
                     removedIds += id
                     state = state.copy(records = state.records.filterNot { it.shareId == id })
                 } else {
-                    failure = result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() } ?: "取消分享失败"
+                    failure = result.exceptionOrNull()?.userMessage("取消分享失败") ?: "取消分享失败"
                     break
                 }
             }
@@ -316,7 +317,7 @@ class ShareListViewModel(private val api: ShareApi) : ViewModel() {
             result.onSuccess { (count, complete, path) ->
                 onDone(count, complete, path, null)
             }.onFailure {
-                onDone(0, true, null, it.message ?: "导出失败")
+                onDone(0, true, null, it.userMessage("导出失败"))
             }
         }
     }
@@ -439,7 +440,7 @@ fun ShareListScreen(onClose: () -> Unit) {
                                     pending = null
                                     Toast.makeText(context, "已取消分享，链接立即失效", Toast.LENGTH_SHORT).show()
                                 } else {
-                                    Toast.makeText(context, result.exceptionOrNull()?.message ?: "取消分享失败", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, result.exceptionOrNull()?.userMessage("取消分享失败") ?: "取消分享失败", Toast.LENGTH_SHORT).show()
                                 }
                             }
                         },

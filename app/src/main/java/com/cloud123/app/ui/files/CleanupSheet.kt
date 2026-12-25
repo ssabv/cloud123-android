@@ -1,5 +1,6 @@
 package com.cloud123.app.ui.files
 
+import com.cloud123.app.ui.userMessage
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -54,7 +55,7 @@ fun CleanupSheet(
     LaunchedEffect(rootId) {
         runCatching { CleanupScanner(AppGraph.files).scan(rootId) { scanned = it } }
             .onSuccess { report = it }
-            .onFailure { error = it.message ?: "扫描失败" }
+            .onFailure { error = it.userMessage("扫描失败") }
         scanning = false
     }
 

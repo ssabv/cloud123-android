@@ -1,5 +1,6 @@
 package com.cloud123.app.ui.library
 
+import com.cloud123.app.ui.userMessage
 import androidx.compose.ui.semantics.semantics
 
 import androidx.compose.ui.semantics.selected
@@ -138,7 +139,7 @@ fun TagPickerSheet(files: List<PanFile>, onDismiss: () -> Unit) {
                     onClick = {
                         runCatching { LocalLibraryStore.createTag(name, color) }
                             .onSuccess { name = ""; creating = false; error = "" }
-                            .onFailure { error = it.message ?: "创建失败" }
+                            .onFailure { error = it.userMessage("创建失败") }
                     },
                     colors = ButtonDefaults.textButtonColorsPrimary(),
                     insideMargin = PaddingValues(horizontal = Space.md, vertical = 7.dp),

@@ -1,5 +1,6 @@
 package com.cloud123.app.ui.organize
 
+import com.cloud123.app.ui.userMessage
 import com.cloud123.app.ui.theme.MiuixSymbols
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Button
@@ -245,7 +246,7 @@ fun OrganizeNamingRulesScreen(
                 }
                 runCatching { com.cloud123.app.core.OrganizeNaming.validate(next, custom) }
                     .onSuccess { onSave(next, custom) }
-                    .onFailure { error = it.message ?: "命名规则无效" }
+                    .onFailure { error = it.userMessage("命名规则无效") }
             },
         )
     }

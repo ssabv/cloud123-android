@@ -168,7 +168,8 @@ fun OrganizeScreen(
     val scope = rememberCoroutineScope()
     var config by remember { mutableStateOf(OrganizePrefs.load(context)) }
     var apiDraft by remember { mutableStateOf(config.apiKey) }
-    var tmdbBaseDraft by remember(account) { mutableStateOf(OrganizePrefs.tmdbBaseDraft(context)) }
+    var savedBaseDraft by remember(account) { mutableStateOf(OrganizePrefs.tmdbBaseDraft(context)) }
+    var tmdbBaseDraft by remember(account) { mutableStateOf(savedBaseDraft) }
     var expandedApi by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
     var testMessage by remember { mutableStateOf("") }
@@ -278,6 +279,7 @@ fun OrganizeScreen(
             return
         }
         if (!persist(config.copy(apiKey = apiDraft.trim(), tmdbBaseUrl = base), confirmSource = true)) return
+        savedBaseDraft = base
         tmdbBaseDraft = base
         testOk = false
         testMessage = "已保存"
@@ -302,7 +304,8 @@ fun OrganizeScreen(
 
     val tmdbEditor: @Composable () -> Unit = {
         val custom = tmdbBaseDraft.isNotBlank()
-        val changed = tmdbBaseDraft.trim() != config.tmdbBaseUrl || apiDraft.trim() != config.apiKey
+        val changed = tmdbBaseDraft.trim() != config.tmdbBaseUrl || tmdbBaseDraft.trim() != savedBaseDraft ||
+            apiDraft.trim() != config.apiKey
         Column(Modifier.padding(horizontal = Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
             OrganizeTextField(apiDraft, { apiDraft = it; testMessage = ""; testOk = false }, "TMDB API Key", KeyboardType.Password, password = true)
             OrganizeTextField(tmdbBaseDraft, { tmdbBaseDraft = it; testMessage = ""; testOk = false }, "TMDB 替代源（可选，HTTPS）", KeyboardType.Uri)

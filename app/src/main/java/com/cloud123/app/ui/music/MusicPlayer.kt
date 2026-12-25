@@ -1,4 +1,5 @@
 package com.cloud123.app.ui.music
+import com.cloud123.app.ui.userMessage
 import com.cloud123.app.ui.theme.FontSize
 
 import com.cloud123.app.data.music.Lyric
@@ -161,7 +162,7 @@ internal fun MusicPlayer() {
                 onSchedule = { Deck.scheduleStop(it) },
                 onPanel = { panel = it },
                 onDownload = {
-                    AppGraph.downloads.enqueue(song.file).onSuccess { toast("已加入下载") }.onFailure { toast(it.message ?: "下载失败") }
+                    AppGraph.downloads.enqueue(song.file).onSuccess { toast("已加入下载") }.onFailure { toast(it.userMessage("下载失败")) }
                 },
             )
         }

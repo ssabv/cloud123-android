@@ -1,5 +1,6 @@
 package com.cloud123.app.ui.rename
 
+import com.cloud123.app.ui.userMessage
 import androidx.compose.runtime.MutableState
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.semantics.selected
@@ -136,7 +137,7 @@ fun BatchRenameScreen(
                 RenamePreviewState(RenameEngine.plan(items, ruleSnapshot, keep, folderName, parentFolderName) { job.ensureActive() }, ready = true)
             }
         } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
-        catch (error: Exception) { RenamePreviewState(error = error.message ?: "预览失败", ready = true) }
+        catch (error: Exception) { RenamePreviewState(error = error.userMessage("预览失败"), ready = true) }
         value = result.copy(input = previewInput)
     }
     val previewReady = previewState.ready && previewState.input == previewInput
@@ -188,12 +189,12 @@ fun BatchRenameScreen(
                         }
                         done++
                     } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
-                    catch (error: Exception) { failure = "「${row.oldName}」失败：${error.message}"; break }
+                    catch (error: Exception) { failure = "「${row.oldName}」失败：${error.userMessage("请检查文件名和网络后重试")}"; break }
                 }
                 if (failure.isEmpty()) { onDone(); onClose() }
                 else { message = failure + if (done > 0) "（已完成 $done 项）" else ""; onDone() }
             } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
-            catch (error: Exception) { message = error.message ?: "改名失败" }
+            catch (error: Exception) { message = error.userMessage("改名失败") }
             finally { busy = false; progress = ""; historyEntries = RenamePresetStore.history(context, account) }
         }
     }
@@ -268,7 +269,7 @@ fun BatchRenameScreen(
                         endActions = {
                             IconButton(
                                 onClick = {
-                                    runCatching { RenamePresetStore.removePreset(context, preset.name, account) }.onSuccess { userPresets = it }.onFailure { message = it.message.orEmpty() }
+                                    runCatching { RenamePresetStore.removePreset(context, preset.name, account) }.onSuccess { userPresets = it }.onFailure { message = it.userMessage("删除预设失败") }
                                 },
                                 modifier = Modifier.size(34.dp),
                             ) {
@@ -320,7 +321,7 @@ fun BatchRenameScreen(
             onDismiss = { savePresetOpen = false },
             onConfirm = { name ->
                 runCatching { RenamePresetStore.addPreset(context, name, rules.toList(), keepExtension, account) }
-                    .onSuccess { userPresets = it; savePresetOpen = false }.onFailure { message = it.message.orEmpty() }
+                    .onSuccess { userPresets = it; savePresetOpen = false }.onFailure { message = it.userMessage("保存预设失败") }
             },
         )
     }

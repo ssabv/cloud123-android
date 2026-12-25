@@ -1,5 +1,6 @@
 package com.cloud123.app.ui.share
 
+import com.cloud123.app.ui.userMessage
 import com.cloud123.app.ui.components.readPlainText
 
 import com.cloud123.app.ui.components.copyPlainText
@@ -189,10 +190,10 @@ fun SharedLinkScreen(onClose: () -> Unit, initialLink: String? = null) {
                         (it.message.orEmpty().contains("提取码") || it.message.orEmpty().contains("密码"))) {
                         ref = target.copy(sharePwd = "")
                         pwdRequired = true
-                        toast = it.message ?: "提取码错误"
+                        toast = it.userMessage("提取码错误")
                     } else {
                         if (shouldReportDeadLinkFromDirectory(parentId)) reportDeadIfDefinitive(target, it)
-                        error = it.message ?: "打开分享失败"
+                        error = it.userMessage("打开分享失败")
                     }
                 }
             if (version == requestVersion) loading = false
@@ -246,7 +247,7 @@ fun SharedLinkScreen(onClose: () -> Unit, initialLink: String? = null) {
                     if (it is kotlinx.coroutines.CancellationException) throw it
                     if (version != requestVersion) return@onFailure
                     reportDeadIfDefinitive(parsed, it)
-                    error = it.message ?: "分享不存在或已失效"
+                    error = it.userMessage("分享不存在或已失效")
                     loading = false
                 }
         }
@@ -277,7 +278,7 @@ fun SharedLinkScreen(onClose: () -> Unit, initialLink: String? = null) {
                 }
                 .onFailure {
                     if (it is kotlinx.coroutines.CancellationException) throw it
-                    if (version == requestVersion) error = it.message ?: "搜索失败"
+                    if (version == requestVersion) error = it.userMessage("搜索失败")
                 }
             if (version == requestVersion) loading = false
         }
@@ -336,9 +337,9 @@ fun SharedLinkScreen(onClose: () -> Unit, initialLink: String? = null) {
                 if (error is kotlinx.coroutines.CancellationException) throw error
                 if (requestAccepted || error is com.cloud123.app.data.SaveResultPending) {
                     saveOutcomeUnknown = true
-                    toast = "${error.message ?: "转存结果不明"}；请核对云盘后再决定下一步"
+                    toast = "${error.userMessage("转存结果不明")}；请核对云盘后再决定下一步"
                 } else {
-                    toast = "转存失败：${error.message ?: "请稍后重试"}"
+                    toast = "转存失败：${error.userMessage("请稍后重试")}"
                 }
             }
             saving = false
@@ -399,7 +400,7 @@ fun SharedLinkScreen(onClose: () -> Unit, initialLink: String? = null) {
                     else "秒传已生成（${collection.files.size} 个文件）"
             }.onFailure { error ->
                 if (error is kotlinx.coroutines.CancellationException) throw error
-                toast = "生成秒传失败：${error.message ?: "请稍后重试"}"
+                toast = "生成秒传失败：${error.userMessage("请稍后重试")}"
             }
             generating = false
         }
@@ -414,7 +415,7 @@ fun SharedLinkScreen(onClose: () -> Unit, initialLink: String? = null) {
         val parsed = try {
             parseFastlinkInput(importInput)
         } catch (error: Exception) {
-            toast = error.message ?: "秒传内容解析失败"
+            toast = error.userMessage("秒传内容解析失败")
             return
         }
         if (parsed.files.isEmpty()) {
@@ -458,7 +459,7 @@ fun SharedLinkScreen(onClose: () -> Unit, initialLink: String? = null) {
                 toast = importProgress
             }.onFailure { error ->
                 if (error is kotlinx.coroutines.CancellationException) throw error
-                importProgress = "导入未完成：${error.message ?: "请检查目标目录"}"
+                importProgress = "导入未完成：${error.userMessage("请检查目标目录")}"
                 toast = importProgress
             }
             importing = false
@@ -639,7 +640,7 @@ fun SharedLinkScreen(onClose: () -> Unit, initialLink: String? = null) {
                                             else -> "未能解除保护，请稍后重试"
                                         }
                                     } catch (failure: Exception) {
-                                        toast = failure.message ?: "解除保护失败，请重试"
+                                        toast = failure.userMessage("解除保护失败，请重试")
                                     }
                                 }
                                 confirmClearSavePending = false

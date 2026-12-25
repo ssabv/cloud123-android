@@ -1,4 +1,5 @@
 package com.cloud123.app.ui.preview
+import com.cloud123.app.ui.userMessage
 import com.cloud123.app.ui.theme.Control
 
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -79,7 +80,7 @@ fun OfficeDocumentPreviewDialog(
             val url = resolvePreviewUrl(file)
             parseOfficeDocument(url, extension)
         }.onSuccess { document = it }
-            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; error = it.message ?: "文档解析失败" }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; error = it.userMessage("文档解析失败") }
     }
 
     FullScreenLayer(onClose = onClose) {

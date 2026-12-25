@@ -1,5 +1,6 @@
 package com.cloud123.app.ui.components
 
+import com.cloud123.app.ui.userMessage
 import android.os.Environment
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -94,7 +95,7 @@ internal fun DirectFolderPicker(
             loading = false
         }.onFailure {
             if (it is kotlinx.coroutines.CancellationException) throw it
-            loadError = it.message?.takeIf { message -> message.isNotBlank() } ?: "无法读取此目录"
+            loadError = it.userMessage("无法读取此目录")
             loading = false
         }
     }
