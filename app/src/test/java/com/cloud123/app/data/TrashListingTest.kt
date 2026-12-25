@@ -58,14 +58,54 @@ class TrashListingTest {
         }
     }
 
+    @Test fun blankCursorKeepsFoldersAndLoadsFilesByPageUntilTotalIsReached() {
+        val query = TrashQuery(TrashSort.SIZE, ascending = true)
+        val first = query.parse(response("""{"Total":3,"InfoList":[$folder],"Next":""}"""))
+        val next = requireNotNull(first.next)
+        assertEquals(query.parameters() + ("Page" to "2"), next.parameters())
+        val second = next.parse(response("""{"total":"3","infoList":[$file],"next":"  "}"""))
+        val third = requireNotNull(second.next)
+        assertEquals(query.parameters() + ("Page" to "3"), third.parameters())
+        val last = third.parse(response("""{"Total":3,"InfoList":[{"FileId":3,"FileName":"图.jpg","Type":0}],"Next":""}"""))
+        assertEquals(listOf("1", "2", "3"), last.appendTo(second.appendTo(first.files)).map { it.id })
+        assertNull(last.next)
+    }
+
+    @Test fun unusableCursorDoesNotDiscardRowsOrGetSentBackToTheServer() {
+        val query = TrashQuery()
+        val tooLong = "x".repeat(4097)
+        for (value in listOf("null", "false", "true", "{}", "[]", "\"$tooLong\"")) {
+            val page = query.parse(response("""{"InfoList":[$file],"Next":$value,"Total":2}"""))
+            assertEquals("2", page.files.single().id)
+            assertEquals(query.parameters() + ("Page" to "2"), page.next?.parameters())
+        }
+        val alternate = query.parse(response("""{"InfoList":[$file],"Next":"","next":"0:314159"}"""))
+        assertEquals("0:314159", alternate.next?.marker)
+    }
+
+    @Test fun emptyCursorWithoutReliableTotalOnlyAdvancesFromAFullPage() {
+        val query = TrashQuery()
+        val rows = (1..100).joinToString(",") { """{"FileId":$it,"FileName":"$it.pdf","Type":0}""" }
+        val page = query.parse(response("""{"InfoList":[$rows],"Next":""}"""))
+        assertEquals(TrashQuery(page = 2), page.next)
+        assertEquals(page.next, query.parse(response("""{"InfoList":[$rows],"Next":"","Total":0}""")).next)
+        assertNull(query.parse(response("""{"InfoList":[$rows],"Next":"","Total":100}""")).next)
+        assertNull(query.parse(response("""{"InfoList":[$rows],"Next":-1}""")).next)
+        assertNull(query.parse(response("""{"InfoList":[$file],"Next":""}""")).next)
+        assertEquals(TrashPage(emptyList(), null), query.parse(response("""{"Total":0,"InfoList":null,"Next":""}""")))
+    }
+
     @Test fun pageNumberFallbackRevisitsAPartialPageAfterARestore() {
         val batch = TrashQuery().parse(response("""{"Total":2,"InfoList":[$folder],"Next":0}"""))
         val next = requireNotNull(batch.next)
         assertEquals(2, next.page)
         assertEquals(1, next.afterRemoval(99).page)
         assertEquals(2, next.afterRemoval(100).page)
-        val cursor = next.copy(marker = "opaque")
-        assertEquals(cursor, cursor.afterRemoval(99))
+        val cursor = TrashQuery(page = 2, marker = "opaque")
+        val afterRestore = cursor.afterRemoval(99)
+        assertEquals(cursor.parameters(), afterRestore.parameters())
+        val page = afterRestore.parse(response("""{"Total":101,"InfoList":[$file],"Next":""}"""))
+        assertEquals(3, page.next?.page)
     }
 
     @Test fun validEmptyPagesAreDistinctFromErrorsAndMalformedData() {
