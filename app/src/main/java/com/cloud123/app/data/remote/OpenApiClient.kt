@@ -53,6 +53,9 @@ class OpenApiClient(
     suspend fun get(path: String, query: Map<String, String> = emptyMap()): JsonObject? =
         request("GET", path, query, null)
 
+    internal suspend fun getEnvelope(path: String, query: Map<String, String>): ApiEnvelope =
+        envelopeOf(execute("GET", path, query, null))
+
     suspend fun post(path: String, body: JsonObject): JsonObject? =
         request("POST", path, emptyMap(), body.toString())
 

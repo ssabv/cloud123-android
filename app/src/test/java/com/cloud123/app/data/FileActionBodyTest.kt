@@ -1,5 +1,8 @@
 package com.cloud123.app.data
 
+import com.cloud123.app.core.ApiException
+import com.cloud123.app.data.remote.ApiEnvelope
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.int
@@ -7,6 +10,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -61,9 +65,35 @@ class FileActionBodyTest {
         val body = FileApi.restoreBody(listOf("11", "12"))
         assertEquals("recycleRestore", body["event"]!!.jsonPrimitive.content)
         assertEquals(false, body["operation"]!!.jsonPrimitive.content.toBoolean())
+        assertEquals("false", body["safeBox"]!!.jsonPrimitive.content)
         val list = body["fileTrashInfoList"] as JsonArray
         assertEquals(2, list.size)
         assertEquals(12L, list[1].jsonObject["fileId"]!!.jsonPrimitive.long)
+    }
+
+    @Test fun successfulResponseCanStillReportMissingOriginalFolders() {
+        val data = Json.parseToJsonElement("""{"AbnormalFileIdList":[12,"13",{"fileId":14}]}""").jsonObject
+        val ids = listOf("11", "12", "13", "14")
+        val error = assertThrows(MissingRestorePath::class.java) {
+            FileApi.checkRestoreResult(ids, ApiEnvelope(0, "", data))
+        }
+        assertEquals(setOf("12", "13", "14"), error.ids)
+        assertThrows(IllegalArgumentException::class.java) {
+            FileApi.checkRestoreResult(listOf("11"), ApiEnvelope(200, "", data))
+        }
+        val failure = assertThrows(ApiException::class.java) {
+            FileApi.checkRestoreResult(ids, ApiEnvelope(403, "权限不足", data))
+        }
+        assertEquals("权限不足", failure.message)
+        FileApi.checkRestoreResult(ids, ApiEnvelope(0, "", null))
+        FileApi.checkRestoreResult(ids, ApiEnvelope(200, "", Json.parseToJsonElement("""{"AbnormalFileIdList":[]}""").jsonObject))
+    }
+
+    @Test fun restoreToSelectedDirectoryUsesNumericIdsAndRequiresAnExplicitDestination() {
+        assertEquals(Json.parseToJsonElement("""{"parentFileId":0,"fileIds":[12,13]}"""), FileApi.restoreToBody(listOf("12", "13"), "0"))
+        assertEquals(42L, FileApi.restoreToBody(listOf("12"), "42")["parentFileId"]!!.jsonPrimitive.long)
+        assertThrows(IllegalArgumentException::class.java) { FileApi.restoreToBody(listOf("12"), "") }
+        assertThrows(IllegalArgumentException::class.java) { FileApi.restoreToBody(listOf("12", "12"), "42") }
     }
 
     @Test

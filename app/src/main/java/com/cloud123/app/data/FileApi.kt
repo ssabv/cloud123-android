@@ -2,6 +2,7 @@ package com.cloud123.app.data
 
 import com.cloud123.app.core.ApiException
 import com.cloud123.app.core.AppConfig
+import com.cloud123.app.data.remote.ApiEnvelope
 import com.cloud123.app.data.remote.OpenApiClient
 import com.cloud123.app.model.FilePage
 import com.cloud123.app.model.FileTypeFilter
@@ -24,6 +25,8 @@ import kotlinx.coroutines.ensureActive
 /** 文件接口：沿用鸿蒙参考请求字段，附加ID、分页和写前状态校验；真实服务端行为待验收。 */
 data class FolderStats(val size: Long, val files: Long, val dirs: Long)
 
+internal class MissingRestorePath(val ids: Set<String>) : Exception("原路径不存在，请选择其他还原位置")
+
 class FileApi(private val client: OpenApiClient) {
     suspend fun livePhotoLink(fileId: String): String {
         numericId(fileId)
@@ -45,7 +48,7 @@ class FileApi(private val client: OpenApiClient) {
         val limit = if (keyword.isEmpty()) FolderBrowser.LIMIT else 200
         val data = requestList(parentId, page, sortKey, ascending, filter, keyword, limit)
         val rows = FileResponse.rows(data)
-        val files = rows.map(::toPanFile)
+        val files = rows.map { toPanFile(it) }
         val hasMore = FileResponse.hasMore(data, rows.size, limit)
         return FilePage(files = files, hasMore = hasMore, nextPage = if (hasMore) page + 1 else 1)
     }
@@ -198,45 +201,33 @@ class FileApi(private val client: OpenApiClient) {
         client.post("/file/mod_pid", moveBody(fileIds, targetParentId))
     }
 
-    /** 回收站列表：trashed=true + event=recycleListFile，单页 100。 */
-    suspend fun trashList(page: Int): FilePage {
-        require(page in 1..1000) { "回收站分页参数无效" }
-        val query = linkedMapOf(
-            "driveId" to "0",
-            "limit" to "100",
-            "next" to "0",
-            "orderBy" to "update_time",
-            "orderDirection" to "desc",
-            "parentFileId" to "0",
-            "trashed" to "true",
-            "Page" to page.toString(),
-            "event" to "recycleListFile",
-            "operateType" to "4",
-        )
-        val data = client.get("/file/list/new", query) ?: throw ApiException("回收站接口未返回数据")
-        val files = FileResponse.rows(data).map { toPanFile(it) }
-        val hasMore = FileResponse.hasMore(data, files.size, 100)
-        return FilePage(files, hasMore, if (hasMore) page + 1 else 1)
-    }
+    internal suspend fun trashList(query: TrashQuery): TrashPage =
+        query.parse(client.getEnvelope("/file/list/new", query.parameters()))
 
-    suspend fun restore(fileIds: List<String>) {
+    suspend fun restore(fileIds: List<String>, parentId: String? = null) {
         if (fileIds.isEmpty()) return
-        val envelope = client.postEnvelope("/file/trash", restoreBody(fileIds))
-        if (envelope.code !in SUCCESS_CODES) {
-            throw ApiException(envelope.message.ifEmpty { "还原失败（${envelope.code}）" }, envelope.code)
+        val envelope = if (parentId == null) {
+            client.postEnvelope("/file/trash", restoreBody(fileIds))
+        } else {
+            client.postEnvelope("/file/recover/by_path", restoreToBody(fileIds, parentId))
         }
+        checkRestoreResult(fileIds, envelope)
     }
 
     suspend fun deleteForever(fileIds: List<String>, vCode: String = "") {
         if (fileIds.isEmpty()) return
         val envelope = client.postEnvelope("/file/delete", deleteForeverBody(fileIds, vCode))
-        if (envelope.code !in SUCCESS_CODES) {
+        if (envelope.code !in SUCCESS_CODES && envelope.code != 7301) {
             throw ApiException(envelope.message.ifEmpty { "删除失败（${envelope.code}）" }, envelope.code)
         }
     }
 
     suspend fun clearTrash(vCode: String = "") {
-        val body = buildJsonObject { if (vCode.isNotEmpty()) put("vCode", vCode) }
+        val body = buildJsonObject {
+            put("event", "recycleClear")
+            put("RequestSource", JsonNull)
+            if (vCode.isNotEmpty()) put("vCode", vCode)
+        }
         val envelope = client.postEnvelope("/file/trash_delete_all", body)
         if (envelope.code !in CLEAR_SUCCESS_CODES) {
             throw ApiException(envelope.message.ifEmpty { "清空失败（${envelope.code}）" }, envelope.code)
@@ -247,7 +238,7 @@ class FileApi(private val client: OpenApiClient) {
     suspend fun info(fileId: String): PanFile? {
         val data = client.post("/file/info", infoBody(listOf(fileId)))
             ?: throw ApiException("文件详情未返回数据，不能确认文件是否已删除")
-        val files = FileResponse.rows(data).map(::toPanFile)
+        val files = FileResponse.rows(data).map { toPanFile(it) }
         require(files.all { it.id == fileId }) { "文件详情返回未请求的ID，未确认状态" }
         return files.singleOrNull()
     }
@@ -361,10 +352,13 @@ class FileApi(private val client: OpenApiClient) {
     }
 
     companion object {
+        internal const val MAX_ACTION_ITEMS = 2000
+
         private fun numericId(value: String, rootAllowed: Boolean = false): Long =
             value.toLongOrNull()?.takeIf { (it > 0 || rootAllowed && it == 0L) && value == it.toString() }
                 ?: throw IllegalArgumentException("文件或目录ID无效，请刷新后重试")
-        private fun requireIds(ids: List<String>, maximum: Int = 2000) {
+
+        private fun requireIds(ids: List<String>, maximum: Int = MAX_ACTION_ITEMS) {
             require(ids.size in 1..maximum && ids.distinct().size == ids.size) { "文件数量无效、重复或超过单批上限" }
             ids.forEach { numericId(it) }
         }
@@ -444,8 +438,39 @@ class FileApi(private val client: OpenApiClient) {
             put("driveId", 0)
             put("event", "recycleRestore")
             put("operation", false)
+            put("safeBox", false)
             put("operatePlace", 1)
             put("RequestSource", JsonNull)
+        }
+
+        internal fun restoreToBody(fileIds: List<String>, parentId: String): JsonObject = buildJsonObject {
+            requireIds(fileIds)
+            put("parentFileId", numericId(parentId, rootAllowed = true))
+            put("fileIds", buildJsonArray { fileIds.forEach { add(JsonPrimitive(numericId(it))) } })
+        }
+
+        /** 业务码成功时也可能只有一部分还原成功，后续只允许重试本次请求中的失败项。 */
+        internal fun checkRestoreResult(fileIds: List<String>, envelope: ApiEnvelope) {
+            if (envelope.code !in SUCCESS_CODES) {
+                throw ApiException(envelope.message.ifEmpty { "还原失败（${envelope.code}）" }, envelope.code)
+            }
+            val data = envelope.data ?: return
+            val abnormal = data["AbnormalFileIdList"] ?: data["abnormalFileIdList"] ?: return
+            if (abnormal == JsonNull) return
+            val invalidResult = "无法确认还原结果，请刷新回收站后重试"
+            require(abnormal is JsonArray) { invalidResult }
+            if (abnormal.isEmpty()) return
+            val requested = fileIds.toSet()
+            val failed = abnormal.mapTo(mutableSetOf()) { entry ->
+                val id = when (entry) {
+                    is JsonObject -> FileResponse.id(entry)?.toString()
+                    is JsonPrimitive -> entry.contentOrNull
+                    else -> null
+                }
+                require(id != null && id in requested) { invalidResult }
+                id
+            }
+            throw MissingRestorePath(failed)
         }
 
         internal fun deleteForeverBody(fileIds: List<String>, vCode: String = ""): JsonObject = buildJsonObject {
@@ -478,16 +503,16 @@ class FileApi(private val client: OpenApiClient) {
     }
 }
 
-internal fun toPanFile(dto: JsonObject): PanFile {
+internal fun toPanFile(dto: JsonObject, inTrash: Boolean = false): PanFile {
     val name = FileResponse.name(dto)
     val isFolder = FileResponse.integer(dto, "Type", "type") == 1L
-    val size = dto.longAny("Size")
+    val size = dto.longAny("Size", "size", "FileSize", "fileSize")
     val baseSize = dto.longAny("BaseSize")
-    val updated = parseDateTime(dto.stringAny("UpdateAt"))
-    val created = parseDateTime(dto.stringAny("CreateAt"))
-    val trashState = FileResponse.trashState(dto)
+    val updated = parseDateTime(dto.stringAny("UpdateAt", "updateAt"))
+    val created = parseDateTime(dto.stringAny("CreateAt", "createAt"))
+    val trashState = FileResponse.trashState(dto, inTrash)
     return PanFile(
-        id = FileResponse.integer(dto, "FileId", "FileID", "fileId").toString(),
+        id = FileResponse.id(dto).toString(),
         name = name,
         isFolder = isFolder,
         size = size,
@@ -495,7 +520,7 @@ internal fun toPanFile(dto: JsonObject): PanFile {
         modifiedAt = if (updated > 0) updated else created,
         createdAt = if (created > 0) created else updated,
         isSystem = isFolder && isSystemFolder(name),
-        parentId = FileResponse.integer(dto, "ParentFileId", "parentFileId").toString(),
+        parentId = FileResponse.parentId(dto)?.toString().orEmpty(),
         etag = dto.stringAny("Etag"),
         s3KeyFlag = dto.stringAny("S3KeyFlag", "s3keyFlag"),
         downloadUrl = dto.stringAny("DownloadUrl"),

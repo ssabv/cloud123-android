@@ -1,15 +1,21 @@
 package com.cloud123.app.ui.trash
 
-import com.cloud123.app.ui.userMessage
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.cloud123.app.data.FileApi
+import com.cloud123.app.data.MissingRestorePath
+import com.cloud123.app.data.TrashQuery
+import com.cloud123.app.data.TrashSort
+import com.cloud123.app.data.VerifyApi
+import com.cloud123.app.model.Crumb
 import com.cloud123.app.model.PanFile
+import com.cloud123.app.ui.userMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
@@ -19,182 +25,237 @@ internal fun removeRestoredTrashItems(items: List<PanFile>, restoredIds: Collect
     return items.filterNot { it.id in restored }
 }
 
-data class TrashUiState(
+/** 弹窗、验证和实际请求共享同一组项目，确认时不再读取可变的选择集。 */
+internal sealed interface TrashAction {
+    data class Restore(
+        val files: List<PanFile>,
+        val destination: Crumb? = null,
+        val needsDestination: Boolean = false,
+    ) : TrashAction
+    data class Delete(val files: List<PanFile>) : TrashAction
+    data object Clear : TrashAction
+}
+
+internal data class TrashUiState(
     val items: List<PanFile> = emptyList(),
+    val query: TrashQuery = TrashQuery(),
+    val next: TrashQuery? = null,
     val loading: Boolean = true,
     val refreshing: Boolean = false,
     val loadingMore: Boolean = false,
-    val hasMore: Boolean = false,
     val error: String = "",
     val paginationError: String = "",
     val filter: String = "",
-    val selectionMode: Boolean = false,
     val selectedIds: Set<String> = emptySet(),
+    val action: TrashAction? = null,
     val busy: Boolean = false,
     val actionError: String = "",
+    val verifyPassport: String? = null,
+    val message: String = "",
 ) {
+    val selectionMode get() = selectedIds.isNotEmpty()
     val visibleItems: List<PanFile>
         get() = if (filter.isBlank()) items else items.filter { it.name.contains(filter, ignoreCase = true) }
-    val allVisibleSelected: Boolean
-        get() = visibleItems.isNotEmpty() && visibleItems.all { it.id in selectedIds }
+    val selectedFiles get() = visibleItems.filter { it.id in selectedIds }
+    val allVisibleSelected get() = selectionMode && visibleItems.all { it.id in selectedIds }
+    val canLoadMore get() = next != null && !loading && !refreshing && !loadingMore && error.isEmpty() && action == null
+
+    fun withFilter(text: String): TrashUiState {
+        val filtered = copy(filter = text)
+        if (!selectionMode) return filtered
+        return filtered.copy(selectedIds = filtered.selectedFiles.mapTo(mutableSetOf()) { it.id })
+    }
+
+    fun afterRemoval(ids: Set<String>): TrashUiState {
+        val remaining = removeRestoredTrashItems(items, ids)
+        return copy(
+            items = remaining,
+            selectedIds = selectedIds - ids,
+            next = next?.afterRemoval(remaining.size),
+        )
+    }
+
+    fun missingPath(restore: TrashAction.Restore, failed: Set<String>): TrashUiState {
+        val pending = restore.files.filter { it.id in failed }
+        val restored = restore.files.map { it.id }.toSet() - failed
+        val prefix = if (restored.isEmpty()) "" else "已还原 ${restored.size} 项。"
+        return afterRemoval(restored).copy(
+            action = TrashAction.Restore(pending, needsDestination = true),
+            actionError = "${prefix}${pending.size} 项的原路径不存在，请选择其他还原位置。",
+        )
+    }
 }
 
-/** 回收站：列表 / 还原 / 彻底删除 / 清空，选择集与文件页同口径。 */
-class TrashViewModel(private val api: FileApi) : ViewModel() {
+internal class TrashViewModel(
+    private val api: FileApi,
+    private val passport: suspend () -> String,
+) : ViewModel() {
     var state by mutableStateOf(TrashUiState())
         private set
 
-    private var page = 1
-    private var job: Job? = null
-    private var moreJob: Job? = null
-    private var generation = 0
+    private var listJob: Job? = null
 
-    fun reload() = load(reset = true, refreshing = false)
+    fun open() {
+        if (state.action != null) return
+        state = TrashUiState(query = state.query)
+        reload()
+    }
 
-    fun refresh() = load(reset = true, refreshing = true)
+    fun setSort(sort: TrashSort) {
+        if (state.action != null) return
+        val ascending = sort == state.query.sort && !state.query.ascending
+        state = TrashUiState(query = TrashQuery(sort, ascending), filter = state.filter)
+        reload()
+    }
 
-    fun loadMore(retry: Boolean = false) {
-        val current = state
-        if (current.loading || current.refreshing || current.loadingMore || current.error.isNotBlank() || !current.hasMore) return
-        if (!retry && current.paginationError.isNotEmpty()) return
-        val token = generation
-        val requestedPage = page
-        state = state.copy(loadingMore = true, paginationError = "")
-        moreJob = viewModelScope.launch {
+    fun reload() {
+        if (state.action != null) return
+        listJob?.cancel()
+        val query = state.query
+        state = state.copy(
+            loading = state.items.isEmpty(), refreshing = state.items.isNotEmpty(),
+            loadingMore = false, error = "", paginationError = "",
+        )
+        listJob = viewModelScope.launch {
             try {
-                val result = api.trashList(requestedPage)
-                if (token != generation) return@launch
-                val merged = com.cloud123.app.data.FilePagination.append(state.items, result, requestedPage)
-                page = result.nextPage
-                state = state.copy(items = merged, hasMore = result.hasMore, loadingMore = false, paginationError = "")
-            } catch (cancel: CancellationException) { throw cancel }
-            catch (error: Exception) {
-                if (token == generation) {
-                    state = state.copy(
-                        loadingMore = false,
-                        paginationError = error.userMessage("回收站分页失败，请重试"),
-                    )
-                }
+                val result = api.trashList(query)
+                ensureActive()
+                state = state.copy(
+                    items = result.files, next = result.next, loading = false, refreshing = false,
+                    selectedIds = state.selectedIds.intersect(result.files.map { it.id }.toSet()),
+                )
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                ensureActive()
+                state = state.copy(loading = false, refreshing = false, error = error.userMessage("加载失败，请重试"))
+            }
+        }
+    }
+
+    fun loadMore() {
+        val query = state.next ?: return
+        if (!state.canLoadMore) return
+        state = state.copy(loadingMore = true, paginationError = "")
+        listJob = viewModelScope.launch {
+            try {
+                val result = api.trashList(query)
+                ensureActive()
+                state = state.copy(items = result.appendTo(state.items), next = result.next, loadingMore = false)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Exception) {
+                ensureActive()
+                state = state.copy(loadingMore = false, paginationError = error.userMessage("回收站分页失败，请重试"))
             }
         }
     }
 
     fun setFilter(text: String) {
-        state = state.copy(filter = text)
+        if (state.action == null) state = state.withFilter(text)
     }
 
     fun toggleSelection(file: PanFile) {
+        if (state.action != null || state.refreshing) return
         val next = if (file.id in state.selectedIds) state.selectedIds - file.id else state.selectedIds + file.id
-        state = state.copy(selectionMode = next.isNotEmpty(), selectedIds = next)
-    }
-
-    fun enterSelection(file: PanFile) {
-        state = state.copy(selectionMode = true, selectedIds = setOf(file.id))
+        state = state.copy(selectedIds = next)
     }
 
     fun selectAll() {
-        val visible = state.visibleItems.map { it.id }.toSet()
-        if (visible.isEmpty()) return
-        val allSelected = visible.all { it in state.selectedIds }
-        val next = if (allSelected) state.selectedIds - visible else state.selectedIds + visible
-        state = state.copy(selectionMode = next.isNotEmpty(), selectedIds = next)
+        if (state.action != null || state.refreshing) return
+        val selected = if (state.allVisibleSelected) emptySet() else state.visibleItems.mapTo(mutableSetOf()) { it.id }
+        state = state.copy(selectedIds = selected)
     }
 
     fun clearSelection() {
-        state = state.copy(selectionMode = false, selectedIds = emptySet())
+        state = state.copy(selectedIds = emptySet())
     }
 
-    fun restore(ids: List<String> = state.selectedIds.toList(), onResult: (Result<Unit>) -> Unit = {}) {
-        if (ids.isEmpty() || state.busy) return
-        val restoredIds = ids.toSet()
-        mutate({ api.restore(ids) }, onResult) {
-            state = state.copy(
-                items = removeRestoredTrashItems(state.items, restoredIds),
-                selectedIds = state.selectedIds - restoredIds,
-                selectionMode = (state.selectedIds - restoredIds).isNotEmpty(),
-            )
+    fun prepare(action: TrashAction) {
+        if (state.busy || state.refreshing || state.verifyPassport != null) return
+        val targets = when (action) {
+            is TrashAction.Restore -> action.files
+            is TrashAction.Delete -> action.files
+            TrashAction.Clear -> emptyList()
         }
-    }
-
-    fun deleteForever(ids: List<String> = state.selectedIds.toList(), onResult: (Result<Unit>) -> Unit = {}) {
-        if (ids.isEmpty() || state.busy) return
-        mutate({ api.deleteForever(ids) }, onResult)
-    }
-
-    fun clearAll(onResult: (Result<Unit>) -> Unit = {}) {
-        if (state.busy) return
-        mutate({ api.clearTrash() }, onResult)
-    }
-
-    /** 安全验证通过后的带 vCode 重试，由 SafetyVerifySheet 直接 await。 */
-    suspend fun deleteForeverVerified(ids: List<String>, vCode: String): Result<Unit> {
-        if (state.busy) return Result.failure(IllegalStateException("正在执行其他操作"))
-        return perform { api.deleteForever(ids, vCode) }
-    }
-
-    suspend fun clearAllVerified(vCode: String): Result<Unit> {
-        if (state.busy) return Result.failure(IllegalStateException("正在执行其他操作"))
-        return perform { api.clearTrash(vCode) }
-    }
-
-    private fun mutate(
-        block: suspend () -> Unit,
-        onResult: (Result<Unit>) -> Unit,
-        onSuccess: () -> Unit = {},
-    ) {
-        if (state.busy) return
-        viewModelScope.launch {
-            val result = perform(block)
-            if (result.isSuccess) onSuccess()
-            onResult(result)
+        if (action != TrashAction.Clear && targets.isEmpty()) return
+        if (targets.size > FileApi.MAX_ACTION_ITEMS) {
+            state = state.copy(message = "一次最多操作 ${FileApi.MAX_ACTION_ITEMS} 项，请分批选择")
+            return
         }
+        listJob?.cancel()
+        state = state.copy(action = action, loadingMore = false, actionError = "", message = "")
     }
 
-    private suspend fun perform(block: suspend () -> Unit): Result<Unit> {
+    fun dismiss() {
+        if (!state.busy) state = state.copy(action = null, actionError = "", verifyPassport = null)
+    }
+
+    fun clearMessage() {
+        state = state.copy(message = "")
+    }
+
+    fun confirm() {
+        val action = state.action ?: return
+        if (state.busy || state.verifyPassport != null || action is TrashAction.Restore && action.needsDestination) return
+        viewModelScope.launch { perform(action, "") }
+    }
+
+    suspend fun confirmVerified(code: String): String {
+        val action = state.action ?: return "操作已取消"
+        if (state.busy || state.verifyPassport == null || code.isBlank()) return "请重新进行安全验证"
+        perform(action, code)
+        return state.actionError
+    }
+
+    private suspend fun perform(action: TrashAction, code: String) {
         state = state.copy(busy = true, actionError = "")
         try {
-            val result = try { Result.success(block()) }
-            catch (cancel: CancellationException) { throw cancel }
-            catch (error: Exception) { Result.failure(error) }
-            kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            state = state.copy(actionError = result.exceptionOrNull()?.userMessage("操作失败，请重试").orEmpty())
-            if (result.isSuccess) {
-                state = state.copy(selectionMode = false, selectedIds = emptySet())
-                reload()
+            when (action) {
+                is TrashAction.Restore -> {
+                    val ids = action.files.map { it.id }
+                    api.restore(ids, action.destination?.id)
+                    currentCoroutineContext().ensureActive()
+                    state = state.afterRemoval(ids.toSet()).copy(message = "已还原 ${ids.size} 项")
+                }
+                is TrashAction.Delete -> {
+                    val ids = action.files.map { it.id }
+                    api.deleteForever(ids, code)
+                    currentCoroutineContext().ensureActive()
+                    state = state.afterRemoval(ids.toSet()).copy(message = "已彻底删除 ${ids.size} 项")
+                }
+                TrashAction.Clear -> {
+                    api.clearTrash(code)
+                    currentCoroutineContext().ensureActive()
+                    state = TrashUiState(query = state.query, loading = false, message = "回收站已清空")
+                }
             }
-            return result
-        } finally { state = state.copy(busy = false) }
+            state = state.copy(action = null, verifyPassport = null, selectedIds = emptySet())
+            if (state.items.isEmpty() && state.next != null) reload()
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            currentCoroutineContext().ensureActive()
+            when {
+                action is TrashAction.Restore && error is MissingRestorePath -> state = state.missingPath(action, error.ids)
+                action !is TrashAction.Restore && code.isEmpty() && VerifyApi.needsVerify(error) -> requestVerification()
+                else -> state = state.copy(actionError = error.userMessage("操作失败，请重试"))
+            }
+        } finally {
+            state = state.copy(busy = false)
+        }
     }
 
-    private fun load(reset: Boolean, refreshing: Boolean) {
-        val token = ++generation
-        moreJob?.cancel(); job?.cancel()
-        page = 1
-        state = state.copy(loading = !refreshing, refreshing = refreshing, loadingMore = false, error = "", paginationError = "", actionError = "")
-        job = viewModelScope.launch {
-            runCatching { api.trashList(1) }
-                .onSuccess { result ->
-                    if (token != generation) return@onSuccess
-                    page = result.nextPage
-                    val remaining = state.selectedIds.intersect(result.files.map { it.id }.toSet())
-                    state = state.copy(
-                        items = result.files,
-                        hasMore = result.hasMore,
-                        loading = false,
-                        refreshing = false,
-                        selectedIds = remaining,
-                        selectionMode = state.selectionMode && remaining.isNotEmpty(),
-                    )
-                }
-                .onFailure { error ->
-                    if (error is CancellationException) throw error
-                    if (token != generation) return@onFailure
-                    state = state.copy(
-                        loading = false,
-                        refreshing = false,
-                        error = error.userMessage("加载失败，请重试"),
-                    )
-                }
+    private suspend fun requestVerification() {
+        try {
+            val phone = passport().trim()
+            currentCoroutineContext().ensureActive()
+            state = if (phone.isBlank()) state.copy(actionError = "账号未绑定手机号，暂时无法完成安全验证")
+            else state.copy(verifyPassport = phone)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            state = state.copy(actionError = error.userMessage("获取账号信息失败，请重试"))
         }
     }
 }
