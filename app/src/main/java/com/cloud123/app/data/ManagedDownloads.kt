@@ -16,6 +16,8 @@ import com.cloud123.app.core.DeviceIdentity
 import com.cloud123.app.core.Http
 import com.cloud123.app.model.PanFile
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
@@ -46,13 +48,24 @@ internal class ManagedDownloads(context: Context) {
         val destination:String="",val output:String="",val directories:List<List<String>> = emptyList(),val liveVideo:Boolean=false,
         val group:Long=0, val childCount:Int=0, val directoriesDone:Boolean=false,
         val pendingName:String="", val tempName:String="", val exportDigest:String="")
-    private var tasks=listOf<Task>()
+    private val taskState = MutableStateFlow(emptyList<Task>())
+    private var tasks: List<Task>
+        get() = taskState.value
+        set(value) { taskState.value = value }
     private var sequence=System.currentTimeMillis()
     var storageError by mutableStateOf("")
         private set
     init {restore()}
     fun records()=tasks.map {DownloadRecord(it.id,it.file.id,it.file.name,it.total,it.createdAt)}
-    fun snapshots()=tasks.map {DownloadSnapshot(it.id,it.path.joinToString("/"),it.total,it.bytes,it.status,it.speed,it.uri,true,it.saving,it.error)}
+
+    private fun Task.snapshot() = DownloadSnapshot(
+        id, path.joinToString("/"), total, bytes, status, speed, uri,
+        managed = true, saving = saving, error = error,
+    )
+
+    fun snapshotUpdates() = taskState.map { rows -> rows.map { it.snapshot() } }
+    fun activeSnapshots() = tasks.filter { DownloadPolicy.active(it.status) }.map { it.snapshot() }
+
     fun hasActive()=tasks.any {it.status in setOf(DownloadManager.STATUS_PENDING,DownloadManager.STATUS_RUNNING)}
     fun destinationLabel():String = prefs.getString("destination","").orEmpty().let {
         if(it.isBlank()) PublicDownloads.RELATIVE_DIR else Uri.parse(it).lastPathSegment ?: "已选择保存目录"

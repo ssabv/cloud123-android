@@ -7,6 +7,13 @@ import com.cloud123.app.model.PanFile
 internal object DownloadPolicy {
     fun active(status: Int) = status == DM.STATUS_PENDING || status == DM.STATUS_RUNNING
 
+    // 系统暂停的任务可能自动恢复。已写完但等待手动核验的旧任务也显示为暂停，避免为它们轮询。
+    fun legacyPollDelay(rows: List<DownloadSnapshot>): Long? = when {
+        rows.any { it.running } -> 1_000L
+        rows.any { it.paused && !it.legacyFinished } -> 5_000L
+        else -> null
+    }
+
     fun sameRequest(old: PanFile, next: PanFile, status: Int): Boolean = active(status) &&
         old.id == next.id && old.isFolder == next.isFolder && old.name == next.name &&
         old.etag == next.etag && old.size == next.size && old.downloadSize == next.downloadSize &&

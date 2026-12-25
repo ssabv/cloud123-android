@@ -1,7 +1,9 @@
 package com.cloud123.app.ui.transfer
 
 import com.cloud123.app.ui.displayMessage
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.retryWhen
 import com.cloud123.app.ui.userMessage
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.RowScope
@@ -101,7 +103,8 @@ fun TransferScreen(bottomClearance: Dp, offlineRequest: Int = 0, downloadRequest
     var showAddMenu by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var downloadMessage by remember { mutableStateOf("") }
-    var downloadRefresh by remember { mutableStateOf(0) }
+    var legacyRefresh by remember { mutableStateOf(0) }
+    var downloadError by remember { mutableStateOf("") }
     var uploadError by remember { mutableStateOf("") }
     var destinationLabel by remember { mutableStateOf(repository.destinationLabel()) }
     var isDefaultDestination by remember { mutableStateOf(repository.isDefaultDestination()) }
@@ -162,31 +165,34 @@ fun TransferScreen(bottomClearance: Dp, offlineRequest: Int = 0, downloadRequest
         if (uploadRequest > 0) tab = TransferTab.UPLOAD
     }
 
-    LaunchedEffect(tab, active, repository, downloadRefresh, lifecycleOwner) {
+    LaunchedEffect(tab, active, repository, legacyRefresh, lifecycleOwner) {
         if (!active || tab != TransferTab.DOWNLOAD) return@LaunchedEffect
-        lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
-            while (isActive) {
-                try {
-                    snapshots = repository.snapshots()
-                } catch (error: Exception) {
-                    downloadMessage = error.userMessage("下载记录刷新失败，请稍后重试")
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            repository.observeSnapshots()
+                .retryWhen { error, _ ->
+                    if (error !is Exception) throw error
+                    downloadError = error.userMessage("下载记录刷新失败，请稍后重试")
+                    delay(5_000)
+                    true
                 }
-                delay(1_000)
-            }
+                .collect { rows ->
+                    snapshots = rows
+                    downloadError = ""
+                }
         }
     }
-    LaunchedEffect(tab, offlineRefresh, active) {
+    LaunchedEffect(tab, offlineRefresh, active, lifecycleOwner) {
         if (!active || tab != TransferTab.OFFLINE) return@LaunchedEffect
-        while (isActive) {
-            val result = runCatching { AppGraph.offline.listAll() }
-            result.onSuccess {
-                offlineTasks = it
-                offlineError = ""
-            }.onFailure {
-                if (it is kotlinx.coroutines.CancellationException) throw it
-                offlineError = it.userMessage("离线任务加载失败")
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                try {
+                    offlineTasks = AppGraph.offline.listAll()
+                    offlineError = ""
+                } catch (error: Exception) {
+                    offlineError = error.userMessage("离线任务加载失败")
+                }
+                delay(5_000)
             }
-            delay(5_000)
         }
     }
 
@@ -267,36 +273,40 @@ fun TransferScreen(bottomClearance: Dp, offlineRequest: Int = 0, downloadRequest
                             })
                         }
                     }
-                    if(downloadMessage.isNotBlank())Text(downloadMessage,modifier=Modifier.padding(horizontal=Space.md),fontSize=FontSize.caption,color=MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    if (downloadError.isNotBlank()) {
+                        Text(downloadError, modifier = Modifier.padding(horizontal = Space.md), fontSize = FontSize.caption, color = MiuixTheme.colorScheme.error)
+                    }
+                    if (downloadMessage.isNotBlank()) {
+                        Text(downloadMessage, modifier = Modifier.padding(horizontal = Space.md), fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    }
                     DownloadList(
                         bottomClearance = bottomClearance,
                         snapshots = snapshots,
                         onVerify = { id ->
                             scope.launch {
                                 downloadMessage = ""
+                                legacyRefresh++
                                 runCatching { repository.verifyLegacy(id) }
                                     .onFailure { downloadMessage = it.userMessage("旧下载校验失败") }
-                                downloadRefresh++
+                                legacyRefresh++
                             }
                         },
                         onPause = { id ->
                             runCatching { repository.pause(id) }.onFailure { downloadMessage = it.userMessage("暂停失败") }
-                            downloadRefresh++
                         },
                         onRetry = { id ->
                             runCatching { repository.retry(id) }.onFailure { downloadMessage = it.userMessage("重试失败") }
-                            downloadRefresh++
                         },
                         onCancel = { id ->
                             scope.launch {
                                 runCatching { repository.cancel(id) }.onFailure { downloadMessage = it.userMessage("取消失败") }
-                                downloadRefresh++
+                                if (id > 0) legacyRefresh++
                             }
                         },
                         onClearFinished = {
                             scope.launch {
                                 runCatching { repository.clearFinished() }.onFailure { downloadMessage = it.userMessage("清理记录失败") }
-                                downloadRefresh++
+                                legacyRefresh++
                             }
                         },
                         onOpen = { task ->

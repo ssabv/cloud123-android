@@ -1,12 +1,17 @@
 package com.cloud123.app.data
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
 import com.cloud123.app.core.formatSize
 import com.cloud123.app.model.PanFile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
 
 /** 一条下载记录（存 SharedPreferences，系统 DownloadManager 负责真正传输）。 */
 data class DownloadRecord(
@@ -67,14 +72,21 @@ class DownloadRepository(context: Context) {
     private val managed = ManagedDownloads(context)
     val storageError: String get() = listOf(managed.storageError, legacy.storageError).filter { it.isNotBlank() }.joinToString("；")
     fun enqueue(file: PanFile): Result<Long> = managed.enqueue(file)
-    internal fun activeManagedTasks(): List<DownloadSnapshot> = managed.snapshots().filter { it.running }
+    internal fun activeManagedTasks(): List<DownloadSnapshot> = managed.activeSnapshots()
 
-    suspend fun snapshots(): List<DownloadSnapshot> {
-        val previous = withContext(legacyDispatcher) { legacy.snapshots() }
-        val current = managed.snapshots()
-        return withContext(Dispatchers.Default) {
+    // 新任务由队列主动通知。旧任务仅在系统仍可能改变其状态时查询，查询与新任务进度互不触发。
+    fun observeSnapshots(): Flow<List<DownloadSnapshot>> {
+        val systemUpdates = flow {
+            while (true) {
+                val rows = legacy.snapshots()
+                emit(rows)
+                val interval = DownloadPolicy.legacyPollDelay(rows) ?: break
+                delay(interval)
+            }
+        }.flowOn(legacyDispatcher)
+        return combine(managed.snapshotUpdates(), systemUpdates) { current, previous ->
             (current + previous).sortedByDescending { if (it.managed) -it.id else it.id }
-        }
+        }.flowOn(Dispatchers.Default)
     }
 
     suspend fun records(): List<DownloadRecord> = managed.records() + withContext(legacyDispatcher) { legacy.records() }

@@ -8,6 +8,19 @@ import org.junit.Test
 class DownloadPolicyTest {
     private val file = PanFile("5", "clip.mp4", false, 12, 12, 1, 0, false, "1", "v1", "", "", "", 0, 0, "")
 
+    @Test fun onlyUnfinishedSystemDownloadsNeedPolling() {
+        val paused = DownloadSnapshot(1L, "旧下载", 12L, 0L, DM.STATUS_PAUSED, 0L, "")
+        val waitingForCheck = paused.copy(legacyFinished = true)
+        val done = waitingForCheck.copy(status = DM.STATUS_SUCCESSFUL)
+        val failed = paused.copy(status = DM.STATUS_FAILED)
+        assertNull(DownloadPolicy.legacyPollDelay(emptyList()))
+        assertNull(DownloadPolicy.legacyPollDelay(listOf(waitingForCheck, done, failed)))
+        assertEquals(5_000L, DownloadPolicy.legacyPollDelay(listOf(paused)))
+        for (status in listOf(DM.STATUS_RUNNING, DM.STATUS_PENDING)) {
+            assertEquals(1_000L, DownloadPolicy.legacyPollDelay(listOf(paused, paused.copy(status = status))))
+        }
+    }
+
     @Test fun onlyActiveSameVersionRequestsCoalesce() {
         assertTrue(DownloadPolicy.sameRequest(file, file, DM.STATUS_RUNNING))
         assertTrue(DownloadPolicy.sameRequest(file, file, DM.STATUS_PENDING))
