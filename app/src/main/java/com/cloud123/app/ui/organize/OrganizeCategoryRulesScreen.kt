@@ -1,5 +1,6 @@
 package com.cloud123.app.ui.organize
 
+import androidx.compose.runtime.key
 import com.cloud123.app.ui.theme.MiuixSymbols
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -64,12 +65,17 @@ import com.cloud123.app.ui.theme.FontSize
 import com.cloud123.app.ui.theme.Radius
 import com.cloud123.app.ui.theme.Space
 
-private data class Condition(val field: String, val value: String)
+private data class Condition(
+    val field: String,
+    val value: String,
+    val rowId: String = java.util.UUID.randomUUID().toString(),
+)
 
 private data class CategoryRule(
     val media: String,
     val name: String,
     val conditions: MutableList<Condition>,
+    val rowId: String = java.util.UUID.randomUUID().toString(),
 ) {
     fun summary(): String {
         if (conditions.isEmpty()) return "默认归类：前面的都没中，就归到这里"
@@ -258,7 +264,7 @@ fun OrganizeCategoryRulesScreen(
                     Spacer(Modifier.height(Space.xs))
                 }
 
-                itemsIndexed(rules) { index, rule ->
+                itemsIndexed(rules, key = { _, rule -> rule.rowId }) { index, rule ->
                     val global = globalIndex(rule)
                     if (editing == global) {
                         CategoryEditor(
@@ -397,7 +403,7 @@ private fun CategoryEditor(
     var conditionList by remember { mutableStateOf(conditions) }
     fun update(index: Int, field: String, value: String) {
         val next = conditionList.toMutableList()
-        next[index] = Condition(field, value)
+        next[index] = next[index].copy(field = field, value = value)
         conditionList = next
         onConditions(next)
     }
@@ -422,80 +428,82 @@ private fun CategoryEditor(
         )
 
         conditionList.forEachIndexed { index, condition ->
-            val meta = CATEGORY_FIELDS.firstOrNull { it.key == condition.field } ?: CATEGORY_FIELDS[0]
-            Column(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.sm))
-                    .background(MiuixTheme.colorScheme.surface).padding(Space.sm),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OverlayDropdownPreference(
-                        title = "判断维度",
-                        items = CATEGORY_FIELDS.map { it.label },
-                        selectedIndex = CATEGORY_FIELDS.indexOfFirst { it.key == condition.field }.coerceAtLeast(0),
-                        modifier = Modifier.weight(1f),
-                        insideMargin = PaddingValues(horizontal = Space.xs),
-                        onSelectedIndexChange = { next ->
-                            val key = CATEGORY_FIELDS[next].key
-                            if (condition.field != key) update(index, key, "")
-                        },
-                    )
-
-                    if (conditionList.size > 1) {
-                        IconButton(
-                            onClick = {
-                                val next = conditionList.toMutableList().also { it.removeAt(index) }
-                                conditionList = next
-                                onConditions(next)
+            key(condition.rowId) {
+                val meta = CATEGORY_FIELDS.firstOrNull { it.key == condition.field } ?: CATEGORY_FIELDS[0]
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.sm))
+                        .background(MiuixTheme.colorScheme.surface).padding(Space.sm),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OverlayDropdownPreference(
+                            title = "判断维度",
+                            items = CATEGORY_FIELDS.map { it.label },
+                            selectedIndex = CATEGORY_FIELDS.indexOfFirst { it.key == condition.field }.coerceAtLeast(0),
+                            modifier = Modifier.weight(1f),
+                            insideMargin = PaddingValues(horizontal = Space.xs),
+                            onSelectedIndexChange = { next ->
+                                val key = CATEGORY_FIELDS[next].key
+                                if (condition.field != key) update(index, key, "")
                             },
-                            modifier = Modifier.size(28.dp),
-                        ) {
-                            Icon(
-                                MiuixSymbols.close1,
-                                "删除条件",
-                                tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
-                }
-                if (meta.options.isNotEmpty()) {
-                    Spacer(Modifier.height(6.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        meta.options.forEach { (label, value) ->
-                            val optionTokens = value.split(',').map { it.trim() }
-                            val selected = condition.value.split(',', '，').map { it.trim() }.containsAll(optionTokens)
-                            Button(
+                        )
+
+                        if (conditionList.size > 1) {
+                            IconButton(
                                 onClick = {
-                                    val parts = condition.value.split(',', '，').map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
-                                    if (selected) parts.removeAll { it in optionTokens } else optionTokens.filterNot { it in parts }.forEach { parts.add(it) }
-                                    update(index, condition.field, parts.joinToString(","))
+                                    val next = conditionList.toMutableList().also { it.removeAt(index) }
+                                    conditionList = next
+                                    onConditions(next)
                                 },
-                                colors = ButtonDefaults.buttonColors(color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.secondaryContainer),
-                                insideMargin = PaddingValues(horizontal = 9.dp, vertical = 5.dp),
-                                minWidth = 0.dp,
-                                minHeight = Control.touch,
+                                modifier = Modifier.size(28.dp),
                             ) {
-                                Text(label, fontSize = FontSize.micro, color = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface)
+                                Icon(
+                                    MiuixSymbols.close1,
+                                    "删除条件",
+                                    tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                                    modifier = Modifier.size(16.dp),
+                                )
                             }
                         }
                     }
-                }
-                run {
-                    Spacer(Modifier.height(6.dp))
-                    TextField(
-                        value = condition.value,
-                        onValueChange = { update(index, condition.field, it) },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = meta.hint,
-                        useLabelAsPlaceholder = true,
-                        singleLine = true,
-                        insideMargin = DpSize(12.dp, 10.dp),
-                        textStyle = TextStyle(fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurface),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-                    )
+                    if (meta.options.isNotEmpty()) {
+                        Spacer(Modifier.height(6.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            meta.options.forEach { (label, value) ->
+                                val optionTokens = value.split(',').map { it.trim() }
+                                val selected = condition.value.split(',', '，').map { it.trim() }.containsAll(optionTokens)
+                                Button(
+                                    onClick = {
+                                        val parts = condition.value.split(',', '，').map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
+                                        if (selected) parts.removeAll { it in optionTokens } else optionTokens.filterNot { it in parts }.forEach { parts.add(it) }
+                                        update(index, condition.field, parts.joinToString(","))
+                                    },
+                                    colors = ButtonDefaults.buttonColors(color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.secondaryContainer),
+                                    insideMargin = PaddingValues(horizontal = 9.dp, vertical = 5.dp),
+                                    minWidth = 0.dp,
+                                    minHeight = Control.touch,
+                                ) {
+                                    Text(label, fontSize = FontSize.micro, color = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface)
+                                }
+                            }
+                        }
+                    }
+                    run {
+                        Spacer(Modifier.height(6.dp))
+                        TextField(
+                            value = condition.value,
+                            onValueChange = { update(index, condition.field, it) },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = meta.hint,
+                            useLabelAsPlaceholder = true,
+                            singleLine = true,
+                            insideMargin = DpSize(12.dp, 10.dp),
+                            textStyle = TextStyle(fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurface),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                        )
+                    }
                 }
             }
         }

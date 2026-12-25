@@ -1,5 +1,6 @@
 package com.cloud123.app.ui.search
 
+import com.cloud123.app.ui.userMessage
 import com.cloud123.app.ui.components.copyPlainText
 
 import androidx.compose.foundation.lazy.LazyListState
@@ -242,7 +243,7 @@ fun SearchScreen(
     fun download(file: PanFile) {
         AppGraph.downloads.enqueue(file)
             .onSuccess { toast = "已加入下载" }
-            .onFailure { toast = it.message ?: "下载失败" }
+            .onFailure { toast = it.userMessage("下载失败") }
     }
 
     fun moveToSafeBox(files: List<PanFile>, password: String? = null) {
@@ -264,7 +265,7 @@ fun SearchScreen(
             } catch (cancel: kotlinx.coroutines.CancellationException) {
                 throw cancel
             } catch (error: Exception) {
-                safeBoxError = error.message ?: "移入保险箱失败"
+                safeBoxError = error.userMessage("移入保险箱失败")
             } finally {
                 safeBoxBusy = false
             }
@@ -495,7 +496,7 @@ fun SearchScreen(
                             toast = "已移动 ${ids.size} 项"
                             vm.search()
                         } else {
-                            toast = result.exceptionOrNull()?.message ?: "移动失败"
+                            toast = result.exceptionOrNull()?.userMessage("移动失败") ?: "移动失败"
                         }
                     } finally {
                         batchBusy = false
@@ -529,7 +530,7 @@ fun SearchScreen(
                             toast = "已复制 ${files.size} 项"
                             vm.search()
                         } else {
-                            toast = result.exceptionOrNull()?.message ?: "复制失败"
+                            toast = result.exceptionOrNull()?.userMessage("复制失败") ?: "复制失败"
                         }
                     } finally {
                         batchBusy = false
@@ -673,7 +674,7 @@ fun SearchScreen(
                             toast = "已移入回收站 ${ids.size} 项"
                             vm.search()
                         } else {
-                            toast = result.exceptionOrNull()?.message ?: "删除失败"
+                            toast = result.exceptionOrNull()?.userMessage("删除失败") ?: "删除失败"
                         }
                     } finally {
                         batchBusy = false

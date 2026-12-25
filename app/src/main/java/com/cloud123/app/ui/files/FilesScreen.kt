@@ -1,5 +1,6 @@
 package com.cloud123.app.ui.files
 
+import com.cloud123.app.ui.userMessage
 import com.cloud123.app.ui.components.copyPlainText
 
 import com.cloud123.app.ui.dockScrim
@@ -212,19 +213,10 @@ fun FilesScreen(
     val context = LocalContext.current
     val browseAccount = remember { com.cloud123.app.core.AccountStorage.namespace }
 
-    LaunchedEffect(refreshSignal) {
-        if (refreshSignal > 0) vm.refreshSilently()
-    }
-    // 整理执行成功会搬走/重命名已选文件：退出多选；文件列表由 MainScreen 的刷新信号统一刷新。
-    LaunchedEffect(organizeDoneSignal) {
-        if (organizeDoneSignal > 0) {
-            vm.exitSelection()
-        }
-    }
     LocalLibraryStore.revision
     val uploadCompleted = AppGraph.uploads.completedRevision
-    LaunchedEffect(uploadCompleted) {
-        if (uploadCompleted > 0) vm.refreshSilently()
+    LaunchedEffect(vm, refreshSignal, uploadCompleted, organizeDoneSignal) {
+        vm.consumeUpdates(refreshSignal, uploadCompleted, organizeDoneSignal)
     }
     LaunchedEffect(pendingFolder?.id) {
         val folder = pendingFolder ?: return@LaunchedEffect
@@ -325,7 +317,7 @@ fun FilesScreen(
         onDispose { vm.exitSelection() }
     }
     LaunchedEffect(topRequest) {
-        if (topRequest > 0) {
+        if (vm.consumeTopRequest(topRequest)) {
             if (state.displayMode == FileDisplayMode.LIST) listState.animateScrollToItem(0)
             else gridState.animateScrollToItem(0)
         }
@@ -379,25 +371,28 @@ fun FilesScreen(
                 }
                 toast("已加入媒体库：${item.title}")
             } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
-            catch (error: Exception) { toast("媒体库更新失败：${error.message}") }
+            catch (error: Exception) { toast(error.userMessage("媒体库更新失败，请重试")) }
         }
     }
 
-    val uploadLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
-        if (uris.isNotEmpty()) {
-            runCatching {
-                AppGraph.uploads.requireCapacity(uris.size)
-                uris.forEach { AppGraph.uploads.enqueue(it, state.crumbs.lastOrNull()?.id ?: "0") }
-            }.onSuccess { toast("已加入 ${uris.size} 个上传任务，进度见传输页") }
-                .onFailure { toast(it.message ?: "上传准备失败") }
+    fun enqueueFiles(uris: List<Uri>, detectMotion: Boolean = false) {
+        if (uris.isEmpty()) return
+        val parent = folderId
+        scope.launch {
+            try {
+                AppGraph.uploads.enqueueBatch(uris.map { it to parent }, detectMotion = detectMotion)
+                if (detectMotion) toast("已加入 ${uris.size} 个照片/视频任务；标准动态照片将配对上传，其他格式保留原文件")
+                else toast("已加入 ${uris.size} 个上传任务，进度见传输页")
+            } catch (error: Exception) {
+                toast(error.userMessage("上传准备失败，请重新选择文件"))
+            }
         }
+    }
+    val uploadLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        enqueueFiles(uris)
     }
     val folderUploadLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree: Uri? ->
         if (tree != null) {
-            val resolver = context.contentResolver
-            runCatching {
-                resolver.takePersistableUriPermission(tree, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
             val root = DocumentFile.fromTreeUri(context, tree)
             if (root == null) {
                 toast("无法读取所选文件夹")
@@ -408,6 +403,9 @@ fun FilesScreen(
                     var folders = 0
                     var files = 0
                     try {
+                        runCatching {
+                            context.contentResolver.takePersistableUriPermission(tree, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
                         val localDirectories = mutableMapOf(root.uri to root)
                         val plan = com.cloud123.app.data.FolderUploadPlanner.scan(
                             com.cloud123.app.data.FolderUploadPlanner.Node(root.uri, root.name ?: "未命名文件夹", true),
@@ -434,14 +432,13 @@ fun FilesScreen(
                             remoteIds[path] = ensureFolder(remoteParent, path.last())
                             folders++
                         }
-                        for ((path,uri) in plan.files) {
-                            withContext(kotlinx.coroutines.Dispatchers.Main) { AppGraph.uploads.enqueue(uri, remoteIds.getValue(path)) }
-                            files++
-                        }
+                        val entries = plan.files.map { (path, uri) -> uri to remoteIds.getValue(path) }
+                        withContext(Dispatchers.Main) { AppGraph.uploads.enqueueBatch(entries) }
+                        files = entries.size
                         withContext(kotlinx.coroutines.Dispatchers.Main) { toast("已加入上传队列（$folders 个目录 / $files 个文件）") }
                     } catch (error: kotlinx.coroutines.CancellationException) { throw error }
                     catch (error: Exception) {
-                        withContext(kotlinx.coroutines.Dispatchers.Main) { toast("目录上传准备停止：${error.message}（已处理 $folders 个目录 / 入队 $files 个文件）") }
+                        withContext(kotlinx.coroutines.Dispatchers.Main) { toast("目录上传准备停止：${error.userMessage("请检查文件权限和网络")}（已处理 $folders 个目录 / 入队 $files 个文件）") }
                     }
                 }
             }
@@ -468,20 +465,15 @@ fun FilesScreen(
                     remoteIds[path] = ensureFolder(remoteParent, path.last())
                     folders++
                 }
-                for ((path, source) in plan.files) {
-                    withContext(Dispatchers.Main) {
-                        AppGraph.uploads.enqueue(
-                            Uri.fromFile(java.io.File(source)),
-                            remoteIds.getValue(path),
-                            allowEphemeralSource = true,
-                        )
-                    }
-                    files++
+                val entries = plan.files.map { (path, source) ->
+                    Uri.fromFile(java.io.File(source)) to remoteIds.getValue(path)
                 }
+                withContext(Dispatchers.Main) { AppGraph.uploads.enqueueBatch(entries) }
+                files = entries.size
                 withContext(Dispatchers.Main) { toast("已加入上传队列（$folders 个目录 / $files 个文件）") }
             } catch (error: kotlinx.coroutines.CancellationException) { throw error }
             catch (error: Exception) {
-                withContext(Dispatchers.Main) { toast("目录上传准备停止：${error.message}（已处理 $folders 个目录 / 入队 $files 个文件）") }
+                withContext(Dispatchers.Main) { toast("目录上传准备停止：${error.userMessage("请检查文件权限和网络")}（已处理 $folders 个目录 / 入队 $files 个文件）") }
             }
         }
     }
@@ -491,27 +483,28 @@ fun FilesScreen(
         val image = pairedImage
         pairedImage = ""
         if (video != null && image.isNotBlank()) {
-            AppGraph.uploads.enqueuePair(Uri.parse(image), video, pairedParent)
-                .onSuccess { toast("已加入动态照片上传队列，进度见传输页") }
-                .onFailure { toast(it.message ?: "配对上传准备失败") }
+            val parent = pairedParent
+            scope.launch {
+                runCatching { AppGraph.uploads.enqueuePair(Uri.parse(image), video, parent) }
+                    .onSuccess { toast("已加入动态照片上传队列，进度见传输页") }
+                    .onFailure { toast(it.userMessage("配对上传准备失败")) }
+            }
         }
     }
     val pairedImageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { image: Uri? ->
         if (image != null) {
             pairedImage = image.toString()
-            runCatching { context.contentResolver.takePersistableUriPermission(image, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            toast("请选择这张图片对应的短视频（MP4 / MOV）")
-            pairedVideoLauncher.launch(arrayOf("video/*"))
+            scope.launch {
+                withContext(Dispatchers.IO) {
+                    runCatching { context.contentResolver.takePersistableUriPermission(image, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                }
+                toast("请选择这张图片对应的短视频（MP4 / MOV）")
+                pairedVideoLauncher.launch(arrayOf("video/*"))
+            }
         } else pairedImage = ""
     }
-    val photoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
-        if (uris.isNotEmpty()) {
-            runCatching {
-                AppGraph.uploads.requireCapacity(uris.size)
-                uris.forEach { AppGraph.uploads.enqueue(it, state.crumbs.lastOrNull()?.id ?: "0", detectMotion = true) }
-            }.onSuccess { toast("已加入 ${uris.size} 个照片/视频任务；标准动态照片将配对上传，其他格式保留原文件") }
-                .onFailure { toast(it.message ?: "照片上传准备失败") }
-        }
+    val photoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        enqueueFiles(uris, detectMotion = true)
     }
 
     LaunchedEffect(toastMessage) {
@@ -528,7 +521,7 @@ fun FilesScreen(
     fun download(file: PanFile) {
         AppGraph.downloads.enqueue(file)
             .onSuccess { toastDownload(if(file.liveSize>0) "已加入原图和配套视频下载；相册动态识别取决于系统" else "已加入下载") }
-            .onFailure { toast(it.message ?: "下载失败") }
+            .onFailure { toast(it.userMessage("下载失败")) }
     }
 
     fun openFile(file: PanFile) {
@@ -679,7 +672,7 @@ fun FilesScreen(
                                     throw cancel
                                 } catch (error: Exception) {
                                     toastMessage = (if (enable) "启用直链空间失败：" else "关闭直链空间失败：") +
-                                        (error.message ?: "请重试")
+                                        (error.userMessage("请重试"))
                                 } finally {
                                     directLinkBusy = false
                                 }
@@ -701,7 +694,7 @@ fun FilesScreen(
                                 } catch (cancel: CancellationException) {
                                     throw cancel
                                 } catch (error: Exception) {
-                                    toastMessage = "获取短链失败：" + (error.message ?: "请重试")
+                                    toastMessage = "获取短链失败：" + (error.userMessage("请重试"))
                                 } finally {
                                     directLinkBusy = false
                                 }
@@ -740,7 +733,7 @@ fun FilesScreen(
                         if (SafeBoxSession.unlocked) {
                             vm.move(target, SafeBoxSession.fileId.toString()) { result ->
                                 result.onSuccess { toast("已移入保险箱") }
-                                    .onFailure { toast(it.message ?: "移入失败") }
+                                    .onFailure { toast(it.userMessage("移入失败")) }
                             }
                         } else {
                             safeBoxError = ""
@@ -796,7 +789,7 @@ fun FilesScreen(
                                 throw cancel
                             } catch (error: Exception) {
                                 toastMessage = (if (enable) "启用直链空间失败：" else "关闭直链空间失败：") +
-                                    (error.message ?: "请重试")
+                                    (error.userMessage("请重试"))
                             } finally {
                                 directLinkBusy = false
                             }
@@ -814,7 +807,7 @@ fun FilesScreen(
                             } catch (cancel: CancellationException) {
                                 throw cancel
                             } catch (error: Exception) {
-                                toastMessage = "获取短链失败：" + (error.message ?: "请重试")
+                                toastMessage = "获取短链失败：" + (error.userMessage("请重试"))
                             } finally {
                                 directLinkBusy = false
                             }
@@ -841,7 +834,7 @@ fun FilesScreen(
                             sheet = null
                             toast("已重命名")
                         }.onFailure {
-                            dialogError = it.message?.takeIf { message -> message.isNotBlank() } ?: "重命名失败"
+                            dialogError = it.userMessage("重命名失败")
                         }
                     }
                 },
@@ -862,7 +855,7 @@ fun FilesScreen(
                             sheet = null
                             toast("已移入回收站")
                         }.onFailure {
-                            dialogError = it.message?.takeIf { message -> message.isNotBlank() } ?: "删除失败"
+                            dialogError = it.userMessage("删除失败")
                         }
                     }
                 },
@@ -890,7 +883,7 @@ fun FilesScreen(
                             sheet = null
                             toast("已移动")
                         }.onFailure {
-                            dialogError = it.message?.takeIf { message -> message.isNotBlank() } ?: "移动失败"
+                            dialogError = it.userMessage("移动失败")
                         }
                     }
                 },
@@ -916,9 +909,9 @@ fun FilesScreen(
                         }.onFailure {
                             if (it is com.cloud123.app.data.CopyResultPending) {
                                 sheet = null
-                                toast(it.message.orEmpty())
+                                toast(it.userMessage("复制任务已提交，请核对云端结果"))
                                 vm.refreshSilently()
-                            } else dialogError = it.message?.takeIf { message -> message.isNotBlank() } ?: "复制失败"
+                            } else dialogError = it.userMessage("复制失败")
                         }
                     }
                 },
@@ -942,7 +935,7 @@ fun FilesScreen(
                             sheet = null
                             toast("已移动")
                         }.onFailure {
-                            dialogError = it.message?.takeIf { message -> message.isNotBlank() } ?: "移动失败"
+                            dialogError = it.userMessage("移动失败")
                         }
                     }
                 },
@@ -970,9 +963,9 @@ fun FilesScreen(
                         }.onFailure {
                             if (it is com.cloud123.app.data.CopyResultPending) {
                                 sheet = null
-                                toast(it.message.orEmpty())
+                                toast(it.userMessage("复制任务已提交，请核对云端结果"))
                                 vm.refreshSilently()
-                            } else dialogError = it.message?.takeIf { message -> message.isNotBlank() } ?: "复制失败"
+                            } else dialogError = it.userMessage("复制失败")
                         }
                     }
                 },
@@ -1008,7 +1001,7 @@ fun FilesScreen(
                                 }
                                 toast("已加入媒体库 ${matched.size} 项，未匹配或失败 $failed 项")
                             } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
-                            catch (error: Exception) { toast("媒体库保存失败：${error.message}") }
+                            catch (error: Exception) { toast(error.userMessage("媒体库保存失败，请重试")) }
                         }
                     }
                 },
@@ -1173,7 +1166,7 @@ fun FilesScreen(
                         if (SafeBoxSession.unlocked) {
                             vm.moveMany(targets, SafeBoxSession.fileId.toString()) { result ->
                                 result.onSuccess { toast("已移入保险箱") }
-                                    .onFailure { toast(it.message ?: "移入失败") }
+                                    .onFailure { toast(it.userMessage("移入失败")) }
                             }
                         } else {
                             safeBoxError = ""
@@ -1204,7 +1197,7 @@ fun FilesScreen(
                             sheet = null
                             toast("已移入回收站")
                         }.onFailure {
-                            dialogError = it.message?.takeIf { message -> message.isNotBlank() } ?: "删除失败"
+                            dialogError = it.userMessage("删除失败")
                         }
                     }
                 },
@@ -1295,7 +1288,7 @@ fun FilesScreen(
                             sheet = null
                             toast("已创建文件夹")
                         }.onFailure {
-                            dialogError = it.message?.takeIf { message -> message.isNotBlank() } ?: "创建失败"
+                            dialogError = it.userMessage("创建失败")
                         }
                     }
                 },
@@ -1355,7 +1348,7 @@ fun FilesScreen(
                         } catch (cancel: CancellationException) {
                             throw cancel
                         } catch (error: Exception) {
-                            safeBoxError = error.message?.takeIf { it.isNotBlank() } ?: "移入保险箱失败"
+                            safeBoxError = error.userMessage("移入保险箱失败")
                         } finally {
                             safeBoxBusy = false
                             batchBusy = false
@@ -2188,6 +2181,10 @@ internal fun BoxScope.FilesContent(
             )
         }
 
+        if (contentState.files.isNotEmpty() && contentState.error.isNotBlank()) {
+            PageMessage("刷新失败，当前显示上次的列表。${contentState.error}", actionLabel = "重试", onAction = onRefresh)
+        }
+
         FolderSlideContent(
             folderId = contentState.crumbs.lastOrNull()?.id ?: "0",
             direction = contentState.navigationDirection,
@@ -2252,7 +2249,7 @@ internal fun BoxScope.FilesContent(
                     }
                     else -> LazyVerticalGrid(
                         state = pageGridState,
-                        columns = GridCells.Fixed(2),
+                        columns = GridCells.Adaptive(minSize = 140.dp),
                         modifier = Modifier.fillMaxSize()
                             .then(gridGesturesForFolder(pageFolderId, pageGridState)),
                         contentPadding = PaddingValues(
@@ -2277,7 +2274,9 @@ internal fun BoxScope.FilesContent(
                                     if (page.selectionMode) onToggleSelection(file) else onOpen(file)
                                 },
                                 onMore = { onDetail(file) },
-                                onLongClick = null,
+                                onLongClick = {
+                                    if (page.selectionMode) onToggleSelection(file) else onEnterSelection(file)
+                                },
                                 selectionMode = page.selectionMode,
                                 selected = file.id in page.selectedIds,
                             )

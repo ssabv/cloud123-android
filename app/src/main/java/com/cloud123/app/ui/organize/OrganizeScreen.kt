@@ -1,5 +1,6 @@
 package com.cloud123.app.ui.organize
 
+import com.cloud123.app.ui.userMessage
 import top.yukonga.miuix.kmp.basic.Badge
 import com.cloud123.app.ui.components.PageMessage
 import com.cloud123.app.ui.components.PreferenceGroup
@@ -167,7 +168,7 @@ fun OrganizeScreen(
     val scope = rememberCoroutineScope()
     var config by remember { mutableStateOf(OrganizePrefs.load(context)) }
     var apiDraft by remember { mutableStateOf(config.apiKey) }
-    var tmdbBaseDraft by remember { mutableStateOf(config.tmdbBaseUrl) }
+    var tmdbBaseDraft by remember(account) { mutableStateOf(OrganizePrefs.tmdbBaseDraft(context)) }
     var expandedApi by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
     var testMessage by remember { mutableStateOf("") }
@@ -204,7 +205,22 @@ fun OrganizeScreen(
     var searchError by remember { mutableStateOf("") }
     var strategyBusy by remember { mutableStateOf(false) }
     var historyOpen by remember { mutableStateOf(false) }
-    var history by remember { mutableStateOf(OrganizeHistoryStore.load(context, account)) }
+    var history by remember(account) { mutableStateOf<List<OrganizeHistoryStore.Record>>(emptyList()) }
+    var historyRevision by remember { mutableStateOf(0) }
+    LaunchedEffect(context, account, historyRevision) {
+        history = withContext(Dispatchers.IO) { OrganizeHistoryStore.load(context, account) }
+    }
+    fun deleteHistory(record: OrganizeHistoryStore.Record) {
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { OrganizeHistoryStore.remove(context, record.id, account) }
+                historyRevision++
+                toast = "已删除整理记录"
+            } catch (error: Exception) {
+                toast = error.userMessage("删除整理记录失败，请重试")
+            }
+        }
+    }
     var restoringId by remember { mutableStateOf<String?>(null) }
     var confirmRestore by remember { mutableStateOf<OrganizeHistoryStore.Record?>(null) }
     var settingsEditor by remember { mutableStateOf("") }
@@ -237,30 +253,86 @@ fun OrganizeScreen(
                         items.indices.forEach { index -> if (items[index] != planned[index]) items[index] = planned[index] }
                     }
                 }
-            }.onFailure { toast = it.message ?: "整理计划无法生成，请重新扫描" }
+            }.onFailure { toast = it.userMessage("整理计划无法生成，请重新扫描") }
         }
     }
 
-    fun persist(newConfig: OrganizePrefs.Config): Boolean = try {
+    fun persist(newConfig: OrganizePrefs.Config, confirmSource: Boolean = false): Boolean = try {
         AppGraph.auth.ensureCurrent(screenToken)
-        OrganizePrefs.save(context, newConfig)
+        OrganizePrefs.save(context, newConfig, confirmSource)
         config = newConfig
         true
     } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
     catch (error: Exception) {
-        toast = error.message ?: "整理设置保存失败"
+        toast = error.userMessage("整理设置保存失败")
         android.widget.Toast.makeText(context, toast, android.widget.Toast.LENGTH_LONG).show()
         false
     }
 
-    fun runTest(key: String) {
+    fun saveTmdb() {
+        val base = try {
+            TmdbApi.normalizeBase(tmdbBaseDraft)
+        } catch (error: IllegalArgumentException) {
+            testOk = false
+            testMessage = error.userMessage("请填写有效的 HTTPS 地址")
+            return
+        }
+        if (!persist(config.copy(apiKey = apiDraft.trim(), tmdbBaseUrl = base), confirmSource = true)) return
+        tmdbBaseDraft = base
+        testOk = false
+        testMessage = "已保存"
+    }
+
+    fun testTmdb() {
+        val key = apiDraft.trim()
+        val base = tmdbBaseDraft
         testing = true
         testMessage = ""
         scope.launch {
-            val ok = organizeAttempt { AppGraph.tmdb.testKey(key) }.getOrDefault(false)
-            testing = false
-            testOk = ok
-            testMessage = if (ok) "连接成功，Key 可用" else "Key 无效或网络不可用"
+            try {
+                val ok = organizeAttempt { AppGraph.tmdb.testKey(key) }.getOrDefault(false)
+                if (key != apiDraft.trim() || base != tmdbBaseDraft) return@launch
+                testOk = ok
+                testMessage = if (ok) "连接成功，Key 可用" else "Key 无效或网络不可用"
+            } finally {
+                testing = false
+            }
+        }
+    }
+
+    val tmdbEditor: @Composable () -> Unit = {
+        val custom = tmdbBaseDraft.isNotBlank()
+        val changed = tmdbBaseDraft.trim() != config.tmdbBaseUrl || apiDraft.trim() != config.apiKey
+        Column(Modifier.padding(horizontal = Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+            OrganizeTextField(apiDraft, { apiDraft = it; testMessage = ""; testOk = false }, "TMDB API Key", KeyboardType.Password, password = true)
+            OrganizeTextField(tmdbBaseDraft, { tmdbBaseDraft = it; testMessage = ""; testOk = false }, "TMDB 替代源（可选，HTTPS）", KeyboardType.Uri)
+            if (custom) {
+                Text(
+                    if (changed) "确认后会向此地址发送 API Key 和搜索内容。请核对域名，留空可使用官方服务。"
+                    else "此地址会收到 API Key 和搜索内容。清空并保存可恢复官方服务。",
+                    fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                SettingsActionButton(
+                    text = if (custom && changed) "信任并保存" else "保存",
+                    primary = false,
+                    enabled = !testing && changed,
+                    modifier = Modifier.weight(1f),
+                    onClick = { saveTmdb() },
+                )
+                SettingsActionButton(
+                    text = if (testing) "测试中…" else "测试连接",
+                    primary = true,
+                    enabled = !testing && apiDraft.isNotBlank() && (!changed || !custom && config.tmdbBaseUrl.isBlank()),
+                    modifier = Modifier.weight(1f),
+                    onClick = { testTmdb() },
+                )
+            }
+            if (testMessage.isNotEmpty()) {
+                Text(testMessage, fontSize = FontSize.caption, color = if (testOk || testMessage == "已保存") MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.error)
+            }
+            Spacer(Modifier.height(Space.xs))
         }
     }
 
@@ -293,7 +365,7 @@ fun OrganizeScreen(
                 }
             }
                 .onSuccess { searchResults = it }
-                .onFailure { searchError = it.message ?: "搜索失败" }
+                .onFailure { searchError = it.userMessage("搜索失败") }
             searchBusy = false
         }
     }
@@ -869,7 +941,7 @@ fun OrganizeScreen(
                             )
                         }
                     } else {
-                        current.copy(status = match.exceptionOrNull()?.message ?: "匹配失败", selected = false)
+                        current.copy(status = match.exceptionOrNull()?.userMessage("匹配失败") ?: "匹配失败", selected = false)
                     }
                     progress = "正在识别 ${index + 1}/${entries.size}"
                 }
@@ -899,7 +971,7 @@ fun OrganizeScreen(
                 if (isOrganizeScanGenerationCurrent(scanGeneration, generation)) progress = "扫描已取消"
                 throw e
             } catch (e: Exception) {
-                if (isOrganizeScanGenerationCurrent(scanGeneration, generation)) progress = e.message ?: "扫描失败"
+                if (isOrganizeScanGenerationCurrent(scanGeneration, generation)) progress = e.userMessage("扫描失败")
             } finally {
                 if (isOrganizeScanGenerationCurrent(scanGeneration, generation)) scanning = false
             }
@@ -923,7 +995,7 @@ fun OrganizeScreen(
         val executionConfig = config
         val config = executionConfig
         val chosen = try { (preparedPlan ?: applyOutputPlans(items.toList(), config, extras.videos)).filter { it.selected && it.tmdbId > 0 && (it.episodes.isEmpty() || it.episodes.any { episode -> episode.selected }) } }
-            catch (error: Exception) { toast = error.message ?: "命名预览失败"; return }
+            catch (error: Exception) { toast = error.userMessage("命名预览失败"); return }
         if (executing || scanning || strategyBusy || searchBusy) return
         val scannedConfig = scannedPolicy
         if (scannedConfig == null || scannedConfig.rootId != config.rootId ||
@@ -948,7 +1020,7 @@ fun OrganizeScreen(
                     if (config.archiveMode && config.seasonFolder) checkName(organizeSeasonName(item, episode.season, config))
                 }
             }
-        } catch (error: Exception) { toast = error.message ?: "命名规则无效"; return }
+        } catch (error: Exception) { toast = error.userMessage("命名规则无效"); return }
         val targetOwners = mutableMapOf<Pair<String, String>, String>()
         fun reserveTarget(parent: String, name: String, id: String): Boolean {
             val key = parent to sanitize(name).lowercase(java.util.Locale.ROOT)
@@ -1329,7 +1401,6 @@ fun OrganizeScreen(
                         mediaType = first.mediaType,
                     ), account,
                 )
-                history = OrganizeHistoryStore.load(context, account)
             }
             executing = false
             toast = when {
@@ -1346,11 +1417,11 @@ fun OrganizeScreen(
                 onFinished()
             }
             } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
-            catch (error: Exception) { toast = "整理中断：${error.message}；已保存记录保留，请先核对云端" }
+            catch (error: Exception) { toast = "整理中断：${error.userMessage("操作失败")}；已保存记录保留，请先核对云端" }
             finally {
                 scannedPolicy = null
                 cleanDiscarded = false
-                history = OrganizeHistoryStore.load(context, account)
+                historyRevision++
                 executing = false
             }
         }
@@ -1382,7 +1453,7 @@ fun OrganizeScreen(
             } catch (cancel: kotlinx.coroutines.CancellationException) {
                 throw cancel
             } catch (error: Exception) {
-                toast = error.message ?: "整理计划无法生成，请重新扫描"
+                toast = error.userMessage("整理计划无法生成，请重新扫描")
             } finally {
                 preparingExecution = false
             }
@@ -1426,7 +1497,7 @@ fun OrganizeScreen(
                 if (items[currentIndex] != candidateSnapshot) return@launch
                 val loaded = loadedResult.getOrNull()
                 if (loaded == null) {
-                    toast = loadedResult.exceptionOrNull()?.message ?: "读取剧集文件失败"
+                    toast = loadedResult.exceptionOrNull()?.userMessage("读取剧集文件失败") ?: "读取剧集文件失败"
                     return@launch
                 }
                 if (videos.isEmpty()) {
@@ -1578,8 +1649,8 @@ fun OrganizeScreen(
         if (selectedRows.isEmpty()) return
         restoringId = record.id
         scope.launch {
-            val result = try { restoreOne(record, selectedRows) } finally { restoringId = null }
-            history = OrganizeHistoryStore.load(context, account)
+            val result = try { withContext(Dispatchers.IO) { restoreOne(record, selectedRows) } } finally { restoringId = null }
+            historyRevision++
             restoringId = null
             val ok = result[0]
             val failed = result[1]
@@ -1608,11 +1679,11 @@ fun OrganizeScreen(
             try {
                 records.sortedByDescending { it.updatedAt }.forEach { record ->
                     restoringId = record.id
-                    val result = restoreOne(record, record.rows, blockedFiles)
+                    val result = withContext(Dispatchers.IO) { restoreOne(record, record.rows, blockedFiles) }
                     ok += result[0]; failed += result[1]; skipped += result[2]
                 }
             } finally { restoringId = null }
-            history = OrganizeHistoryStore.load(context, account)
+            historyRevision++
             restoringId = null
             toast = when {
                 ok == 0 && failed > 0 -> "还原失败：$failed 个文件"
@@ -1787,17 +1858,10 @@ fun OrganizeScreen(
         }
         OrganizeSettingsOverview(
             config = config,
-            apiDraft = apiDraft,
-            onApiDraftChange = { apiDraft = it; testMessage = "" },
+            tmdbEditor = tmdbEditor,
             testing = testing,
             testMessage = testMessage,
             testOk = testOk,
-            onTest = { runTest(apiDraft) },
-            onSave = {
-                if (!persist(config.copy(apiKey = apiDraft.trim()))) return@OrganizeSettingsOverview
-                testOk = true
-                testMessage = "已保存"
-            },
             onPickRoot = { pickerOpen = true },
             onToggleCollection = { enabled ->
                 if (!persist(config.copy(collectionFolder = enabled))) return@OrganizeSettingsOverview
@@ -1805,7 +1869,7 @@ fun OrganizeScreen(
                 scanned = false
             },
             onRestoreDefaults = {
-                if (!persist(OrganizePrefs.Config(apiKey = config.apiKey, rootId = config.rootId, rootName = config.rootName))) return@OrganizeSettingsOverview
+                if (!persist(OrganizePrefs.Config(apiKey = config.apiKey, rootId = config.rootId, rootName = config.rootName, tmdbBaseUrl = config.tmdbBaseUrl))) return@OrganizeSettingsOverview
                 toast = "已恢复内置默认规则"
             },
             onOpenCleanup = { settingsEditor = "cleanup" },
@@ -1829,11 +1893,7 @@ fun OrganizeScreen(
             onClose = onClose,
             onRestore = { record, rows -> restore(record, rows) },
             onRestoreMany = { restoreMany(it) },
-            onDelete = { record ->
-                OrganizeHistoryStore.remove(context, record.id, account)
-                history = OrganizeHistoryStore.load(context, account)
-                toast = "已删除整理记录"
-            },
+            onDelete = ::deleteHistory,
             onOpenSettings = onFinished,
             toastMessage = toast,
         )
@@ -1904,7 +1964,7 @@ fun OrganizeScreen(
             actions = {
                 TextButton(
                     text = if (history.isEmpty()) "记录" else "记录 ${history.size}",
-                    onClick = { history = OrganizeHistoryStore.load(context, account); historyOpen = true },
+                    onClick = { historyRevision++; historyOpen = true },
                     colors = ButtonDefaults.textButtonColors(
                         color = Color.Transparent,
                         textColor = MiuixTheme.colorScheme.primary,
@@ -1974,45 +2034,7 @@ fun OrganizeScreen(
                             endActions = { Icon(if (expandedApi) MiuixSymbols.expandLess else MiuixSymbols.expandMore1, null) },
                             onClick = { expandedApi = !expandedApi },
                         )
-                        if (expandedApi) {
-                            Column(Modifier.padding(horizontal = Space.md)) {
-                            OrganizeTextField(apiDraft, { apiDraft = it; testMessage = "" }, "粘贴 TMDB v3 API Key", KeyboardType.Password, password = true)
-                            Spacer(Modifier.height(Space.sm))
-                            OrganizeTextField(tmdbBaseDraft, { tmdbBaseDraft = it; testMessage = "" }, "TMDB 替代源地址（可选，如 https://example.com/3）", KeyboardType.Uri)
-                            Spacer(Modifier.height(Space.sm))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(
-                                    text = if (testing) "检测中…" else "测试连接",
-                                    onClick = { runTest(apiDraft) },
-                                    enabled = !testing,
-                                    colors = ButtonDefaults.textButtonColors(
-                                        color = Color.Transparent,
-                                        textColor = MiuixTheme.colorScheme.primary,
-                                        disabledColor = Color.Transparent,
-                                    ),
-                                    insideMargin = PaddingValues(horizontal = Space.md, vertical = 8.dp),
-                                    minWidth = 0.dp,
-                                    minHeight = Control.touch,
-                                )
-                                Spacer(Modifier.weight(1f))
-                                TextButton(
-                                    text = "保存",
-                                    onClick = {
-                                        if (!persist(config.copy(apiKey = apiDraft.trim(), tmdbBaseUrl = tmdbBaseDraft.trim()))) return@TextButton
-                                        testOk = true
-                                        testMessage = "已保存"
-                                    },
-                                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                                    insideMargin = PaddingValues(horizontal = Space.lg, vertical = 8.dp),
-                                    minWidth = 0.dp,
-                                )
-                            }
-                            }
-                        }
-                        if (testMessage.isNotEmpty()) {
-                            Text(testMessage, fontSize = FontSize.caption, color = if (testOk) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.error,
-                                modifier = Modifier.padding(horizontal = Space.md, vertical = Space.xs))
-                        }
+                        if (expandedApi) tmdbEditor()
                     }
                     Text(
                         "命名规则：{标题} ({年份}) {tmdb-编号}，整理前可逐项预览。",
@@ -2051,38 +2073,7 @@ fun OrganizeScreen(
                                 endActions = { Icon(if (expandedApi) MiuixSymbols.expandLess else MiuixSymbols.expandMore1, null) },
                                 onClick = { expandedApi = !expandedApi },
                             )
-                            if (expandedApi) {
-                                Column(Modifier.padding(horizontal = Space.md)) {
-                                OrganizeTextField(apiDraft, { apiDraft = it; testMessage = "" }, "粘贴 TMDB v3 API Key", KeyboardType.Password, password = true)
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    TextButton(
-                                        text = if (testing) "检测中…" else "测试连接",
-                                        onClick = { runTest(apiDraft) },
-                                        enabled = !testing,
-                                        colors = ButtonDefaults.textButtonColors(
-                                            color = Color.Transparent,
-                                            textColor = MiuixTheme.colorScheme.primary,
-                                            disabledColor = Color.Transparent,
-                                        ),
-                                        insideMargin = PaddingValues(horizontal = Space.sm, vertical = 8.dp),
-                                        minWidth = 0.dp,
-                                        minHeight = Control.touch,
-                                    )
-                                    Spacer(Modifier.weight(1f))
-                                    TextButton(
-                                        text = "保存",
-                                        onClick = { persist(config.copy(apiKey = apiDraft.trim())) },
-                                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                                        insideMargin = PaddingValues(horizontal = Space.lg, vertical = 8.dp),
-                                        minWidth = 0.dp,
-                                    )
-                                }
-                                if (testMessage.isNotEmpty()) {
-                                    Text(testMessage, fontSize = FontSize.caption, color = if (testOk) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.error)
-                                }
-                                Spacer(Modifier.height(Space.xs))
-                                }
-                            }
+                            if (expandedApi) tmdbEditor()
                         }
                     }
                     item { SmallTitle(text = "归档目录", modifier = Modifier.offset(x = -Space.md).padding(top = Space.xs)) }
@@ -2508,7 +2499,7 @@ fun OrganizeScreen(
                                                 "已应用：${kind.label}（${plan.warnings.size} 条提示）"
                                             }
                                         }
-                                    }.onFailure { toast = it.message ?: "季策略执行失败" }
+                                    }.onFailure { toast = it.userMessage("季策略执行失败") }
                                 } finally {
                                     strategyBusy = false
                                 }
@@ -2542,7 +2533,7 @@ fun OrganizeScreen(
                                                 fields["audioCodec"],
                                                 fields["fps"]?.let { "${it}fps" },
                                             ).filterNotNull().filter { it.isNotBlank() }.joinToString(" / ")
-                                        }.onFailure { toast = it.message ?: "识别元数据失败" }
+                                        }.onFailure { toast = it.userMessage("识别元数据失败") }
                                     } finally {
                                         strategyBusy = false
                                     }
@@ -2632,7 +2623,7 @@ fun OrganizeScreen(
                                         } else {
                                             "已校准，${plan.warnings.size} 条提示"
                                         }
-                                    }.onFailure { toast = it.message ?: "TMDB 校准失败" }
+                                    }.onFailure { toast = it.userMessage("TMDB 校准失败") }
                                 } finally {
                                     strategyBusy = false
                                 }
@@ -2975,7 +2966,7 @@ fun OrganizeScreen(
                                             toast = "已改用 ${details.title}"
                                         }
                                     }
-                                    .onFailure { searchError = it.message ?: "读取条目失败" }
+                                    .onFailure { searchError = it.userMessage("读取条目失败") }
                                 searchBusy = false
                             }
                         }
@@ -2996,11 +2987,7 @@ fun OrganizeScreen(
                 restoringId = restoringId,
                 onClose = { historyOpen = false },
                 onRestore = { confirmRestore = it },
-                onDelete = { record ->
-                    OrganizeHistoryStore.remove(context, record.id, account)
-                    history = OrganizeHistoryStore.load(context, account)
-                    toast = "已删除整理记录"
-                },
+                onDelete = ::deleteHistory,
             )
         }
 
@@ -3065,13 +3052,10 @@ internal fun OrganizeSettingsTheme(content: @Composable () -> Unit) {
 @Composable
 internal fun OrganizeSettingsOverview(
     config: OrganizePrefs.Config,
-    apiDraft: String,
-    onApiDraftChange: (String) -> Unit,
+    tmdbEditor: @Composable () -> Unit,
     testing: Boolean,
     testMessage: String,
     testOk: Boolean,
-    onTest: () -> Unit,
-    onSave: () -> Unit,
     onPickRoot: () -> Unit,
     onToggleCollection: (Boolean) -> Unit,
     onRestoreDefaults: () -> Unit,
@@ -3102,12 +3086,13 @@ internal fun OrganizeSettingsOverview(
         config.apiKey.isBlank() -> "未填写"
         testing -> "测试中"
         testOk -> "连接正常"
-        testMessage.isNotEmpty() -> "Key 无效"
+        testMessage == "已保存" -> testMessage
+        testMessage.isNotEmpty() -> "请检查配置"
         else -> "已填写"
     }
     val statusColor = when {
         testing -> MiuixTheme.colorScheme.onSurfaceVariantSummary
-        testOk -> MiuixTheme.colorScheme.primary
+        testOk || testMessage == "已保存" -> MiuixTheme.colorScheme.primary
         testMessage.isNotEmpty() -> MiuixTheme.colorScheme.error
         else -> MiuixTheme.colorScheme.onSurfaceVariantActions
     }
@@ -3195,43 +3180,7 @@ internal fun OrganizeSettingsOverview(
                         endActions = { Icon(if (tmdbExpanded) MiuixSymbols.expandLess else MiuixSymbols.expandMore1, null) },
                         onClick = { tmdbExpanded = !tmdbExpanded },
                     )
-                    if (tmdbExpanded) {
-                        Column(Modifier.padding(horizontal = Space.md)) {
-                        OrganizeTextField(
-                            apiDraft,
-                            onApiDraftChange,
-                            "TMDB API Key",
-                            KeyboardType.Password,
-                            password = true,
-                        )
-                        Spacer(Modifier.height(Space.sm))
-                        Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                            SettingsActionButton(
-                                text = "保存",
-                                primary = false,
-                                enabled = !testing && apiDraft.trim() != config.apiKey,
-                                modifier = Modifier.weight(1f),
-                                onClick = onSave,
-                            )
-                            SettingsActionButton(
-                                text = if (testing) "测试中…" else "测试连接",
-                                primary = true,
-                                enabled = !testing && apiDraft.trim().isNotEmpty(),
-                                modifier = Modifier.weight(1f),
-                                onClick = onTest,
-                            )
-                        }
-                        if (testMessage.isNotEmpty()) {
-                            Spacer(Modifier.height(Space.xs))
-                            Text(
-                                testMessage,
-                                fontSize = FontSize.caption,
-                                color = if (testOk) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.error,
-                            )
-                        }
-                        Spacer(Modifier.height(Space.xs))
-                        }
-                    }
+                    if (tmdbExpanded) tmdbEditor()
 
                     SettingsEntryRow(
                         icon = MiuixIcons.Symbol.Folder,

@@ -1,5 +1,7 @@
 package com.cloud123.app.data
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
@@ -60,13 +62,26 @@ data class DownloadSnapshot(
 /** 旧系统任务继续保留，新任务使用可暂停的有界下载器。 */
 class DownloadRepository(context: Context) {
     private val legacy = LegacySystemDownloads(context)
+    // 系统查询、旧记录的读改写和速度采样共享状态；只允许在同一条 IO 队列上访问。
+    private val legacyDispatcher = Dispatchers.IO.limitedParallelism(1)
     private val managed = ManagedDownloads(context)
     val storageError: String get() = listOf(managed.storageError, legacy.storageError).filter { it.isNotBlank() }.joinToString("；")
     fun enqueue(file: PanFile): Result<Long> = managed.enqueue(file)
-    fun snapshots(): List<DownloadSnapshot> = (managed.snapshots() + legacy.snapshots()).sortedByDescending { if(it.managed) -it.id else it.id }
-    fun records(): List<DownloadRecord> = managed.records()+legacy.records()
-    internal suspend fun verifyLegacy(id: Long) = legacy.verify(id)
-    fun cancel(id: Long) { if(id<0)managed.remove(id) else legacy.cancel(id) }
+    internal fun activeManagedTasks(): List<DownloadSnapshot> = managed.snapshots().filter { it.running }
+
+    suspend fun snapshots(): List<DownloadSnapshot> {
+        val previous = withContext(legacyDispatcher) { legacy.snapshots() }
+        val current = managed.snapshots()
+        return withContext(Dispatchers.Default) {
+            (current + previous).sortedByDescending { if (it.managed) -it.id else it.id }
+        }
+    }
+
+    suspend fun records(): List<DownloadRecord> = managed.records() + withContext(legacyDispatcher) { legacy.records() }
+    internal suspend fun verifyLegacy(id: Long) = withContext(legacyDispatcher) { legacy.verify(id) }
+    suspend fun cancel(id: Long) {
+        if (id < 0) managed.remove(id) else withContext(legacyDispatcher) { legacy.cancel(id) }
+    }
     fun pause(id: Long) { if(id<0)managed.pause(id) }
     fun retry(id: Long) { if(id<0)managed.retry(id) }
     internal suspend fun pauseForSessionEnd() = managed.pauseForSessionEnd()
@@ -75,13 +90,16 @@ class DownloadRepository(context: Context) {
         try { managed.resetSession() }
         catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
         catch (error: Exception) { failure = error }
-        try { legacy.resetSession() }
+        try { withContext(legacyDispatcher) { legacy.resetSession() } }
         catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
         catch (error: Exception) { if (failure == null) failure = error else failure?.addSuppressed(error) }
         failure?.let { throw it }
     }
     fun pauseAll() = managed.pauseAll()
-    fun clearFinished() { managed.clearFinished(); legacy.clearFinished() }
+    suspend fun clearFinished() {
+        managed.clearFinished()
+        withContext(legacyDispatcher) { legacy.clearFinished() }
+    }
     suspend fun setDestination(uri: Uri): Result<Unit> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) { managed.setDestination(uri) }
     suspend fun setDirectDestination(directory: java.io.File): Result<Unit> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) { managed.setDirectDestination(directory) }
     fun clearDestination() = managed.clearDestination()

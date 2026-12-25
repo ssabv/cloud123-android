@@ -14,11 +14,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
@@ -32,7 +34,6 @@ import org.json.JSONObject
 import java.io.InputStream
 import java.io.IOException
 import java.security.MessageDigest
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.coroutineContext
 
 enum class UploadPhase(val label: String) {
@@ -61,6 +62,7 @@ internal fun <T> acquirePersistableReadSources(
         return true
     } catch (error: Exception) {
         acquiredHere.asReversed().forEach { source -> runCatching { release(source) } }
+        if (error is CancellationException) throw error
         if (allowTransient) return false
         throw IllegalArgumentException("所选文件来源不支持持久读取授权，未创建上传任务；请从系统文件选择器重新选择", error)
     }
@@ -89,7 +91,7 @@ class UploadRepository(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val slots = Semaphore(2)
     private val jobs = mutableMapOf<Long, Job>()
-    private val taskLocks = mutableMapOf<Long, kotlinx.coroutines.sync.Mutex>()
+    private val taskLocks = mutableMapOf<Long, Mutex>()
     private val sources = mutableMapOf<Long, Source>()
     private var sequence = System.currentTimeMillis()
     private data class Source(
@@ -107,7 +109,6 @@ class UploadRepository(context: Context) {
         var videoMd5: String = "",
         var videoName: String = "",
         val durablePermission: Boolean = true,
-
     )
 
     var tasks by mutableStateOf<List<UploadTask>>(emptyList())
@@ -117,75 +118,149 @@ class UploadRepository(context: Context) {
 
     var storageError by mutableStateOf("")
         private set
-    init { restore() }
+    private var restoreFailed = false
+    private val restoreJob = scope.launch {
+        try {
+            val restored = withContext(Dispatchers.IO) { readQueue() }
+            sequence = maxOf(sequence, restored.tasks.maxOfOrNull { it.id } ?: 0L)
+            sources.putAll(restored.sources)
+            tasks = restored.tasks
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            restoreFailed = true
+            storageError = "上传记录读取失败，原记录已保留，未开启新上传"
+        }
+    }
 
-    fun requireCapacity(count: Int) {
-        check(storageError.isBlank()) { storageError }
+    private val writeLock = Mutex()
+    private val admissionLock = Mutex()
+    private var sessionVersion = 0L
+    private var saveJob: Job? = null
+    private var savePending = false
+    private data class Prepared(val source: Source, val name: String, val size: Long, val parentId: String)
+
+    suspend fun requireCapacity(count: Int) {
+        restoreJob.join()
+        check(!restoreFailed) { storageError }
         require(count >= 0 && tasks.size <= 10_000 - count) { "上传任务最多10000个，请先清理已完成记录或分批上传" }
     }
 
-    fun enqueue(
-        uri: Uri,
-        parentId: String,
+    suspend fun enqueueBatch(
+        entries: List<Pair<Uri, String>>,
         detectMotion: Boolean = false,
         allowEphemeralSource: Boolean = false,
-    ): Long {
-        requireCapacity(1)
-        val durablePermission = if (uri.scheme == "file") {
-            val file = java.io.File(uri.path ?: error("上传文件路径无效"))
-            require(file.isFile && file.canRead()) { "无法读取所选文件，请重新选择" }
-            true
-        } else acquirePersistableReadSources(
-            listOf(uri),
-            hasReadGrant = { source -> context.contentResolver.persistedUriPermissions.any { it.uri == source && it.isReadPermission } },
-            take = { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) },
-            release = { context.contentResolver.releasePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) },
-            allowTransient = allowEphemeralSource,
-        )
-        val (name, size) = queryMeta(uri)
-        val id = ++sequence
-        sources[id] = Source(uri, detectMotion = detectMotion, durablePermission = durablePermission)
-        tasks = tasks + UploadTask(id, name.ifBlank { "upload_$id" }, size, parentId)
-        try { persist(required = true) } catch (error: Exception) {
-            update(id) { it.copy(phase = UploadPhase.ERROR, error = error.message.orEmpty()) }; throw error
+    ) {
+        if (entries.isEmpty()) return
+        enqueuePrepared(entries.size) { grant ->
+            entries.map { (uri, parent) ->
+                coroutineContext.ensureActive()
+                val durable = if (uri.scheme == "file") {
+                    val file = java.io.File(uri.path ?: error("上传文件路径无效"))
+                    require(file.isFile && file.canRead()) { "无法读取所选文件，请重新选择" }
+                    true
+                } else grant(listOf(uri), allowEphemeralSource)
+                val (name, size) = queryMeta(uri)
+                Prepared(Source(uri, detectMotion = detectMotion, durablePermission = durable), name, size, parent)
+            }
         }
-        start(id)
-        return id
     }
 
     /** 用户明确选择一张照片及其短视频；不靠同名猜测配对。 */
-    fun enqueuePair(image: Uri, video: Uri, parentId: String): Result<Long> = runCatching {
-        requireCapacity(1)
-        require(image != video) { "图片和视频不能是同一个文件" }
-        val (name, size) = queryMeta(image)
-        val (videoName, videoSize) = queryMeta(video)
-        require(name.substringAfterLast('.', "").lowercase() in setOf("jpg", "jpeg", "heic", "heif", "png")) { "请选择 JPEG、HEIF 或 PNG 图片" }
-        require(videoName.substringAfterLast('.', "").lowercase() in setOf("mp4", "mov", "m4v")) { "请选择 MP4 或 MOV 短视频" }
-        acquirePersistableReadSources(
-            listOf(image, video),
-            hasReadGrant = { source -> context.contentResolver.persistedUriPermissions.any { it.uri == source && it.isReadPermission } },
-            take = { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) },
-            release = { context.contentResolver.releasePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) },
-        )
-        val id = ++sequence
-        sources[id] = Source(image, videoUri = video, videoName = videoName)
-        tasks = tasks + UploadTask(id, name, (size + videoSize).coerceAtLeast(0), parentId)
-        try { persist(required = true) } catch (error: Exception) {
-            update(id) { it.copy(phase = UploadPhase.ERROR, error = error.message.orEmpty()) }; throw error
+    suspend fun enqueuePair(image: Uri, video: Uri, parentId: String) {
+        enqueuePrepared(1) { grant ->
+            require(image != video) { "图片和视频不能是同一个文件" }
+            val (name, size) = queryMeta(image)
+            val (videoName, videoSize) = queryMeta(video)
+            require(name.substringAfterLast('.', "").lowercase() in setOf("jpg", "jpeg", "heic", "heif", "png")) { "请选择 JPEG、HEIF 或 PNG 图片" }
+            require(videoName.substringAfterLast('.', "").lowercase() in setOf("mp4", "mov", "m4v")) { "请选择 MP4 或 MOV 短视频" }
+            grant(listOf(image, video), false)
+            val source = Source(image, videoUri = video, videoName = videoName)
+            listOf(Prepared(source, name, (size + videoSize).coerceAtLeast(0), parentId))
         }
-        start(id); id
     }
 
+    // 只串行化批次入队。读取文件信息期间，正在传输的任务仍能独立保存检查点。
+    private suspend fun enqueuePrepared(
+        count: Int,
+        prepare: suspend ((List<Uri>, Boolean) -> Boolean) -> List<Prepared>,
+    ) {
+        val version = sessionVersion
+        admissionLock.withLock {
+            requireCapacity(count)
+            val resolver = context.contentResolver
+            val flag = Intent.FLAG_GRANT_READ_URI_PERMISSION
+            val acquired = mutableSetOf<Uri>()
+            try {
+                val prepared = withContext(Dispatchers.IO) {
+                    val existing by lazy { resolver.persistedUriPermissions.filter { it.isReadPermission }.mapTo(hashSetOf()) { it.uri } }
+                    prepare { uris, transient ->
+                        acquirePersistableReadSources(
+                            uris,
+                            hasReadGrant = { it in existing || it in acquired },
+                            take = { uri ->
+                                resolver.takePersistableUriPermission(uri, flag)
+                                if (uri !in existing) acquired.add(uri)
+                            },
+                            release = { uri ->
+                                resolver.releasePersistableUriPermission(uri, flag)
+                                acquired.remove(uri)
+                            },
+                            allowTransient = transient,
+                        )
+                    }
+                }
+                admit(prepared, version)
+            } catch (failure: Exception) {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    acquired.forEach { uri -> runCatching { resolver.releasePersistableUriPermission(uri, flag) } }
+                }
+                throw failure
+            }
+        }
+    }
+
+    private suspend fun admit(prepared: List<Prepared>, version: Long) {
+        writeLock.withLock {
+            requireCapacity(prepared.size)
+            coroutineContext.ensureActive()
+            if (version != sessionVersion) throw CancellationException("上传会话已结束")
+            val incoming = prepared.map { item ->
+                val id = ++sequence
+                UploadTask(id, item.name.ifBlank { "upload_$id" }, item.size, item.parentId)
+            }
+            val addedSources = incoming.mapIndexed { index, task -> task.id to prepared[index].source }.toMap()
+            // 一旦开始提交，必须同时发布内存队列，避免分享入口重试时重复入队。
+            withContext(NonCancellable) {
+                writeSnapshot(tasks + incoming, sources.mapValues { it.value.copy() } + addedSources)
+                storageError = ""
+                sources.putAll(addedSources)
+                val ready = startService()
+                tasks = tasks + if (ready) incoming else incoming.map { it.copy(phase = UploadPhase.PAUSED, error = serviceError) }
+                if (ready) incoming.forEach { launchUpload(it.id) } else persist()
+            }
+        }
+    }
+
+    private val serviceError = "无法启动后台上传，请保持应用在前台后重试"
+
+    private fun startService(): Boolean = runCatching {
+        ContextCompat.startForegroundService(context, Intent(context, UploadService::class.java))
+    }.isSuccess
+
     private fun start(id: Long) {
-        check(storageError.isBlank()) { storageError }
+        check(!restoreFailed) { storageError }
         if (jobs[id]?.isActive == true || tasks.firstOrNull { it.id == id }?.phase == UploadPhase.DONE) return
         update(id) { it.copy(phase = UploadPhase.WAITING, error = "", speed = 0) }
-        val service = runCatching { ContextCompat.startForegroundService(context, Intent(context, UploadService::class.java)) }
-        if (service.isFailure) {
-            update(id) { it.copy(phase = UploadPhase.PAUSED, error = "无法启动后台上传，请保持应用在前台后重试") }
+        if (!startService()) {
+            update(id) { it.copy(phase = UploadPhase.PAUSED, error = serviceError) }
             persist(); return
         }
-        val gate = taskLocks.getOrPut(id) { kotlinx.coroutines.sync.Mutex() }
+        launchUpload(id)
+    }
+
+    private fun launchUpload(id: Long) {
+        val gate = taskLocks.getOrPut(id) { Mutex() }
         val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try { gate.withLock { slots.withPermit { runUpload(id) } } }
             finally {
@@ -203,7 +278,16 @@ class UploadRepository(context: Context) {
         update(id) { it.copy(phase = UploadPhase.PAUSED, speed = 0) }
         persist()
     }
-    fun pauseAll() { tasks.filter { it.active }.map { it.id }.forEach(::pause) }
+    fun pauseAll() {
+        if (tasks.none { it.active }) return
+        tasks = tasks.map { task ->
+            if (task.active) {
+                jobs.remove(task.id)?.cancel()
+                task.copy(phase = UploadPhase.PAUSED, speed = 0)
+            } else task
+        }
+        persist()
+    }
     fun cancel(id: Long) {
         pause(id)
         update(id) { it.copy(phase = UploadPhase.ERROR, error = "已取消") }
@@ -236,32 +320,48 @@ class UploadRepository(context: Context) {
     }
     /** 等旧请求完全退出再允许重登。保留来源、已确认分片和只查询合并结果的状态。 */
     internal suspend fun pauseForSessionEnd() {
+        restoreJob.join()
+        writeLock.withLock { sessionVersion++ }
         val running = scope.coroutineContext[Job]!!.children.toList()
         running.forEach { it.cancel() }
         jobs.clear()
         val changed = tasks.any { it.active }
         tasks = tasks.map { if (it.active) it.copy(phase = UploadPhase.PAUSED, speed = 0) else it }
         running.joinAll()
-        if (changed) persist(required = true)
+        if (changed || savePending) checkpoint()
     }
 
     /** 登出丢弃任务及会话，不触碰 SAF 来源或云端已上传文件。 */
     suspend fun resetSession() {
-        check(storageError.isBlank()) { storageError }
+        restoreJob.join()
+        check(!restoreFailed) { storageError }
+        writeLock.withLock { sessionVersion++ }
         val running = scope.coroutineContext[Job]!!.children.toList()
         running.forEach { it.cancel() }
         jobs.clear(); sources.clear(); tasks = emptyList()
         running.joinAll()
         taskLocks.clear(); lastSampleAt.clear(); lastSampleBytes.clear()
-        check(prefs.edit().clear().commit()) { "上传会话清理失败" }
+        savePending = false
+        writeLock.withLock {
+            withContext(Dispatchers.IO) { check(prefs.edit().clear().commit()) { "上传会话清理失败" } }
+            storageError = ""
+        }
     }
 
     fun clearFinished() {
-        tasks.filter { it.phase in setOf(UploadPhase.DONE, UploadPhase.ERROR) }.map { it.id }.forEach(::remove)
+        val finished = tasks.filter { it.phase == UploadPhase.DONE || it.phase == UploadPhase.ERROR }
+        if (finished.isEmpty()) return
+        finished.forEach { task ->
+            jobs.remove(task.id)?.cancel()
+            sources.remove(task.id)
+            clearRuntimeState(task.id)
+        }
+        tasks = tasks.filterNot { it.phase == UploadPhase.DONE || it.phase == UploadPhase.ERROR }
+        persist()
     }
 
     private suspend fun runUpload(id: Long) {
-        val source = sources[id] ?: return
+        val source = sources[id]?.copy() ?: return
         var task = tasks.firstOrNull { it.id == id } ?: return
         try {
             val pending = source.session?.takeIf { UploadResumePlan.queryOnly(it.uploadFileStatus) }
@@ -277,18 +377,19 @@ class UploadRepository(context: Context) {
             // 每次运行重新读取两部分摘要，避免暂停期间 SAF 来源改变后拼接旧会话。
             update(id) { it.copy(phase = UploadPhase.HASHING, bytes = 0) }
             withContext(Dispatchers.IO) { prepareSource(source) }
+            sources[id] = source
             update(id) { it.copy(size = source.imageBytes + source.videoBytes, phase = UploadPhase.REQUESTING) }
             task = tasks.firstOrNull { it.id == id } ?: return
             if (!UploadResumePlan.sessionValid(source.savedAt, System.currentTimeMillis())) {
                 source.session = null; source.completedParts = 0
             }
-            persist(required = true)
+            checkpoint()
             suspend fun requestSession(): UploadSession = api.request(
                 task.name, task.parentId, source.imageBytes, source.md5, duplicate = source.policy.duplicate,
                 live = if (source.videoBytes > 0) LiveUploadInfo(source.videoName, source.videoBytes, source.videoMd5) else null,
             ).also { fresh ->
                 require(fresh.reuse || fresh.fileId.isNotBlank() && fresh.bucket.isNotBlank() && fresh.key.isNotBlank()) { "上传请求未返回存储参数" }
-                source.session = fresh; source.savedAt = System.currentTimeMillis(); source.completedParts = 0; persist(required = true)
+                source.session = fresh; source.savedAt = System.currentTimeMillis(); source.completedParts = 0; checkpoint()
             }
             var session = source.session ?: requestSession()
             var rebuilt = false
@@ -308,7 +409,7 @@ class UploadRepository(context: Context) {
                     break
                 } catch (expired: ExpiredUploadSession) {
                     if (rebuilt) throw expired.cause ?: expired
-                    rebuilt = true; source.session = null; source.completedParts = 0; persist(required = true)
+                    rebuilt = true; source.session = null; source.completedParts = 0; checkpoint()
                     session = requestSession()
                 }
             }
@@ -318,7 +419,7 @@ class UploadRepository(context: Context) {
             if (submitMerge) {
                 // 合并请求的响应可能丢失；先落盘查询态，之后无论暂停/断线都不重复complete。
                 source.session = session.copy(uploadFileStatus = 255)
-                persist(required = true)
+                checkpoint()
             }
             val result = api.complete(session, multipart)
             coroutineContext.ensureActive()
@@ -358,6 +459,7 @@ class UploadRepository(context: Context) {
         update(id) { it.copy(phase = UploadPhase.UPLOADING) }
         val tracker = UploadProgressTracker(size, slice, confirmed)
         var acceptedRevision = 0L
+        var lastCheckpoint = android.os.SystemClock.elapsedRealtime()
         fun report(sample: UploadProgressTracker.Sample) {
             if (runJob.isActive && jobs[id] === runJob && sample.revision > acceptedRevision) {
                 acceptedRevision = sample.revision
@@ -401,7 +503,13 @@ class UploadRepository(context: Context) {
                             attemptToken.incrementAndGet()
                             val sample = tracker.complete(index)
                             source.completedParts = sample.completed
-                            report(sample); persist(required = true)
+                            report(sample)
+                            // 恢复时会向服务端核对分片。定时合并进度写入，合并请求前仍强制保存。
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            if (now - lastCheckpoint >= 5_000L) {
+                                lastCheckpoint = now
+                                persist()
+                            }
                         }
                     }
                 }.joinAll()
@@ -563,8 +671,38 @@ class UploadRepository(context: Context) {
         if (child) null else s.optJSONObject("live")?.let { sessionFromJson(it, true) },
     )
 
-    private fun persist(required: Boolean = false) {
-        if (storageError.isNotBlank()) { if (required) error(storageError); return }
+    private fun persist() {
+        if (restoreFailed) return
+        savePending = true
+        if (saveJob?.isActive == true) return
+        saveJob = scope.launch {
+            kotlinx.coroutines.yield()
+            while (savePending) {
+                try {
+                    checkpoint()
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (failure: Exception) {
+                    storageError = "上传记录保存失败，请检查设备存储，重试前请核对云端结果"
+                    break
+                }
+            }
+        }
+    }
+
+    private suspend fun checkpoint() = writeLock.withLock {
+        check(!restoreFailed) { storageError }
+        savePending = false
+        try {
+            writeSnapshot(tasks, sources.mapValues { it.value.copy() })
+            storageError = ""
+        } catch (failure: Exception) {
+            savePending = true
+            throw failure
+        }
+    }
+
+    private suspend fun writeSnapshot(tasks: List<UploadTask>, sources: Map<Long, Source>) = withContext(Dispatchers.IO) {
         val array = JSONArray()
         tasks.forEach { task ->
             val row = JSONObject().put("id", task.id).put("name", task.name).put("size", task.size).put("parentId", task.parentId)
@@ -581,58 +719,55 @@ class UploadRepository(context: Context) {
         }
         val raw = array.toString()
         require(raw.toByteArray(Charsets.UTF_8).size <= 32*1024*1024) { "上传记录超过32MiB，已停止保存；请分批处理" }
-        val saved = prefs.edit().putString("tasks", raw).commit()
-        if (!saved) {
-            tasks = tasks.map { it.copy(error = "上传记录保存失败，请检查设备存储；已提交的操作请先核对云端") }
-            if (required) error("上传检查点保存失败，已停止任务；请先核对云端结果")
+        val previous = prefs.getString("tasks", null)
+        if (!prefs.edit().putString("tasks", raw).commit()) {
+            // commit 失败时 SharedPreferences 的内存值也可能已经改变。
+            prefs.edit().putString("tasks", previous).commit()
+            error("上传检查点保存失败，已停止任务；请先核对云端结果")
         }
     }
-    private fun restore() {
-        try {
-            val rows = TransferQueueJson.rows(prefs.getString("tasks", "[]") ?: error("上传队列格式无效"))
-            val restoredSources = mutableMapOf<Long, Source>()
-            var restoredSequence = sequence
-            val restoredTasks = rows.map { row ->
-                val id = TransferQueueJson.long(row, "id")
-                require(id > 0 && id < Long.MAX_VALUE) { "上传任务ID无效" }
-                restoredSequence = maxOf(restoredSequence, id)
-                val size = TransferQueueJson.long(row, "size")
-                val parent = row.getString("parentId")
-                require(size >= 0 && parent.toLongOrNull()?.let { it >= 0 && parent == it.toString() } == true) { "上传任务大小或目录无效" }
-                val phase = UploadPhase.valueOf(row.getString("phase"))
-                if (row.has("uri")) {
-                    val uri = row.getString("uri").also { require(it.isNotBlank()) { "上传来源为空" } }
-                    val durablePermission = row.optBoolean("durablePermission", true)
-                    val source = Source(
-                        uri = Uri.parse(uri),
-                        md5 = row.optString("md5"),
-                        completedParts = row.optInt("parts"),
-                        policy = UploadConflictPolicy.valueOf(row.optString("policy", UploadConflictPolicy.ASK.name)),
-                        detectMotion = row.optBoolean("motion"),
-                        videoUri = row.optString("videoUri").takeIf { it.isNotBlank() }?.let(Uri::parse),
-                        durablePermission = durablePermission,
-                    )
-                    row.optJSONObject("session")?.let { source.session = sessionFromJson(it) }
-                    source.savedAt = row.optLong("savedAt", 0)
-                    source.imageBytes = row.optLong("imageBytes", 0); source.videoOffset = row.optLong("videoOffset", 0)
-                    source.videoBytes = row.optLong("videoBytes", 0); source.videoMd5 = row.optString("videoMd5"); source.videoName = row.optString("videoName")
-                    require(source.completedParts >= 0 && source.imageBytes >= 0 && source.videoOffset >= 0 && source.videoBytes >= 0) { "上传会话范围无效" }
-                    if (durablePermission) restoredSources[id] = source
-                } else require(phase in setOf(UploadPhase.DONE, UploadPhase.ERROR)) { "上传任务来源缺失" }
-                val durableSourceMissing = row.has("uri") && !row.optBoolean("durablePermission", true)
-                UploadTask(id, row.getString("name"), size, parent,
-                    when {
-                        durableSourceMissing -> UploadPhase.ERROR
-                        phase in setOf(UploadPhase.DONE, UploadPhase.ERROR, UploadPhase.CONFLICT) -> phase
-                        else -> UploadPhase.PAUSED
-                    },
-                    row.optLong("bytes").also { require(it >= 0) },
-                    error = if (durableSourceMissing) "外部分享来源授权已过期，请重新选择文件" else row.optString("error"),
-                    fileId = row.optString("fileId"))
-            }
-            sequence = restoredSequence; sources.putAll(restoredSources); tasks = restoredTasks
-        } catch (error: Exception) {
-            storageError = "上传记录读取失败，原记录已保留，未开启新上传：${error.message}"
+    private data class RestoredQueue(val tasks: List<UploadTask>, val sources: Map<Long, Source>)
+
+    private fun readQueue(): RestoredQueue {
+        val rows = TransferQueueJson.rows(prefs.getString("tasks", "[]") ?: error("上传队列格式无效"))
+        val restoredSources = mutableMapOf<Long, Source>()
+        val restoredTasks = rows.map { row ->
+            val id = TransferQueueJson.long(row, "id")
+            require(id > 0 && id < Long.MAX_VALUE) { "上传任务ID无效" }
+            val size = TransferQueueJson.long(row, "size")
+            val parent = row.getString("parentId")
+            require(size >= 0 && parent.toLongOrNull()?.let { it >= 0 && parent == it.toString() } == true) { "上传任务大小或目录无效" }
+            val phase = UploadPhase.valueOf(row.getString("phase"))
+            if (row.has("uri")) {
+                val uri = row.getString("uri").also { require(it.isNotBlank()) { "上传来源为空" } }
+                val durablePermission = row.optBoolean("durablePermission", true)
+                val source = Source(
+                    uri = Uri.parse(uri),
+                    md5 = row.optString("md5"),
+                    completedParts = row.optInt("parts"),
+                    policy = UploadConflictPolicy.valueOf(row.optString("policy", UploadConflictPolicy.ASK.name)),
+                    detectMotion = row.optBoolean("motion"),
+                    videoUri = row.optString("videoUri").takeIf { it.isNotBlank() }?.let(Uri::parse),
+                    durablePermission = durablePermission,
+                )
+                row.optJSONObject("session")?.let { source.session = sessionFromJson(it) }
+                source.savedAt = row.optLong("savedAt", 0)
+                source.imageBytes = row.optLong("imageBytes", 0); source.videoOffset = row.optLong("videoOffset", 0)
+                source.videoBytes = row.optLong("videoBytes", 0); source.videoMd5 = row.optString("videoMd5"); source.videoName = row.optString("videoName")
+                require(source.completedParts >= 0 && source.imageBytes >= 0 && source.videoOffset >= 0 && source.videoBytes >= 0) { "上传会话范围无效" }
+                if (durablePermission) restoredSources[id] = source
+            } else require(phase in setOf(UploadPhase.DONE, UploadPhase.ERROR)) { "上传任务来源缺失" }
+            val durableSourceMissing = row.has("uri") && !row.optBoolean("durablePermission", true)
+            UploadTask(id, row.getString("name"), size, parent,
+                when {
+                    durableSourceMissing -> UploadPhase.ERROR
+                    phase in setOf(UploadPhase.DONE, UploadPhase.ERROR, UploadPhase.CONFLICT) -> phase
+                    else -> UploadPhase.PAUSED
+                },
+                row.optLong("bytes").also { require(it >= 0) },
+                error = if (durableSourceMissing) "外部分享来源授权已过期，请重新选择文件" else row.optString("error"),
+                fileId = row.optString("fileId"))
         }
+        return RestoredQueue(restoredTasks, restoredSources)
     }
 }

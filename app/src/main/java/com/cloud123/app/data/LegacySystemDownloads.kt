@@ -25,14 +25,21 @@ internal class LegacySystemDownloads(context: Context) {
 
     var storageError by mutableStateOf("")
         private set
+    private var cachedRaw: String? = null
+    private var cachedRecords = emptyList<DownloadRecord>()
+
     fun records(): List<DownloadRecord> {
         if (storageError.isNotBlank()) return emptyList()
         return try {
             val raw = prefs.getString(KEY_RECORDS, null) ?: return emptyList()
+            if (raw == cachedRaw) return cachedRecords
             TransferQueueJson.rows(raw).map { item ->
                 val id = TransferQueueJson.long(item, "id").also { require(it > 0) }
                 val size = TransferQueueJson.long(item, "size").also { require(it >= 0) }
                 DownloadRecord(id, item.getString("fileId"), item.getString("name"), size, TransferQueueJson.long(item, "createdAt"))
+            }.also {
+                cachedRaw = raw
+                cachedRecords = it
             }
         } catch (error: Exception) {
             storageError = "旧系统下载记录读取失败，原记录已保留，未清理系统文件：${error.message}"
@@ -73,7 +80,8 @@ internal class LegacySystemDownloads(context: Context) {
         val rows = records()
         if (strict) check(storageError.isBlank()) { storageError }
         if (rows.isEmpty()) return emptyList()
-        val ids = rows.map { it.id }.toLongArray()
+        val byId = rows.associateBy { it.id }
+        val ids = byId.keys.toLongArray()
         val query = DownloadManager.Query().setFilterById(*ids)
         val snapshots = mutableListOf<DownloadSnapshot>()
         val result = runCatching {
@@ -86,7 +94,7 @@ internal class LegacySystemDownloads(context: Context) {
                 val uriIndex = cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idIndex)
-                    val record = rows.firstOrNull { it.id == id } ?: continue
+                    val record = byId[id] ?: continue
                     val total = cursor.getLong(totalIndex).takeIf { it > 0 } ?: record.size
                     val bytes = cursor.getLong(bytesIndex).coerceAtLeast(0)
                     val status = cursor.getInt(statusIndex)
@@ -157,6 +165,8 @@ internal class LegacySystemDownloads(context: Context) {
         val unfinished = snapshots(strict = true).filter { !it.legacyFinished && (it.running || it.paused) }.map { it.id }
         if (unfinished.isNotEmpty()) manager.remove(*unfinished.toLongArray())
         check(prefs.edit().remove(KEY_RECORDS).commit()) { "旧下载记录清理失败" }
+        cachedRaw = null
+        cachedRecords = emptyList()
         lastBytes.clear(); lastSampleAt.clear(); checks.clear()
     }
 

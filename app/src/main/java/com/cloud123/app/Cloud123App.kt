@@ -128,7 +128,9 @@ object AppGraph {
     val downloads: DownloadRepository get() = synchronized(downloadStores) { downloadStores.getOrPut(com.cloud123.app.core.AccountStorage.namespace) { DownloadRepository(appContext) } }
     val shares: ShareApi by lazy { ShareApi(api) }
     val sharedLinks: SharedLinkApi by lazy { SharedLinkApi(api) }
-    val tmdb: com.cloud123.app.data.TmdbApi by lazy { com.cloud123.app.data.TmdbApi() }
+    val tmdb: com.cloud123.app.data.TmdbApi by lazy {
+        com.cloud123.app.data.TmdbApi { key -> com.cloud123.app.core.OrganizePrefs.trustedTmdbBase(appContext, key) }
+    }
     val strategySources: com.cloud123.app.data.remote.StrategySourceApi by lazy {
         com.cloud123.app.data.remote.StrategySourceApi()
     }
@@ -157,7 +159,7 @@ object AppGraph {
     internal fun activeUploadTasks(): List<com.cloud123.app.data.UploadTask> =
         synchronized(uploadStores) { uploadStores.values.toList() }.flatMap { it.tasks.filter { task -> task.active } }
     internal fun activeDownloadTasks(): List<com.cloud123.app.data.DownloadSnapshot> =
-        synchronized(downloadStores) { downloadStores.values.toList() }.flatMap { it.snapshots().filter { task -> task.managed && task.running } }
+        synchronized(downloadStores) { downloadStores.values.toList() }.flatMap { it.activeManagedTasks() }
     internal fun pauseUploadTasks() { synchronized(uploadStores) { uploadStores.values.toList() }.forEach { it.pauseAll() } }
     internal fun pauseDownloadTasks() { synchronized(downloadStores) { downloadStores.values.toList() }.forEach { it.pauseAll() } }
     val http get() = Http.client

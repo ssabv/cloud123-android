@@ -12,6 +12,17 @@ class BackupValidationTest {
         try { block(); fail("must reject") } catch (_: Exception) { }
     }
     private fun library(value: String) = BackupStore.parse(backup("local_library", "data", value))
+    @Test fun backupCanCarryAnAddressDraftButNeverItsLocalConfirmation() {
+        val name = "cloud123_organize_prefs"
+        val draft = "https://example.com/3"
+        val section = BackupStore.parse(backup(name, "tmdb_base_url", draft)).sections.single()
+        assertEquals(draft, section.values["tmdb_base_url"])
+        reject { BackupStore.parse(backup(name, "tmdb_confirmed_base_url", draft)) }
+        reject { BackupStore.parse(backup(name, "tmdb_base_url", 123)) }
+        val restored = BackupStore.materialize(section.copy(merge = true), mapOf("tmdb_confirmed_base_url" to draft))
+        assertFalse(restored.containsKey("tmdb_confirmed_base_url"))
+    }
+
     @Test fun rejectsPlayerWrongTypesEvenWithoutExistingPreferences() {
         for ((key, value) in listOf("rememberAudio" to "true", "seekBack" to 1.5, "defaultSpeed" to "2.0", "playMode" to false)) {
             reject { BackupStore.parse(backup("cloud123_player_settings", key, value)) }

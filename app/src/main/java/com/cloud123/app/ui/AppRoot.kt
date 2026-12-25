@@ -115,11 +115,7 @@ import com.cloud123.app.ui.theme.Control
 import com.cloud123.app.ui.theme.FontSize
 import com.cloud123.app.ui.theme.Space
 import com.cloud123.app.ui.transfer.TransferScreen
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.yield
-import kotlinx.coroutines.withContext
 
 @Composable
 fun AppRoot() {
@@ -229,14 +225,14 @@ private fun MainScreen(onLogout: () -> Unit) {
     var devicesReturn by rememberSaveable { mutableStateOf("") }
     var organizeFromSettings by rememberSaveable { mutableStateOf(false) }
     var organizeEntries by remember { mutableStateOf<List<PanFile>>(emptyList()) }
-    var organizeDoneSignal by remember { mutableIntStateOf(0) }
+    var organizeDoneSignal by rememberSaveable { mutableIntStateOf(0) }
     var archiveFile by remember { mutableStateOf<PanFile?>(null) }
     var pendingFolder by remember { mutableStateOf<PanFile?>(null) }
     var pendingOpenFile by remember { mutableStateOf<PanFile?>(null) }
-    var filesRefresh by remember { mutableIntStateOf(0) }
+    var filesRefresh by rememberSaveable { mutableIntStateOf(0) }
     var mediaLibraryRefresh by remember { mutableIntStateOf(0) }
     var handledLibraryScan by rememberSaveable(com.cloud123.app.core.AccountStorage.namespace) { mutableLongStateOf(0L) }
-    var filesTopRequest by remember { mutableIntStateOf(0) }
+    var filesTopRequest by rememberSaveable { mutableIntStateOf(0) }
     var offlineRequest by remember { mutableIntStateOf(0) }
     var downloadRequest by remember { mutableIntStateOf(0) }
     var uploadRequest by remember { mutableIntStateOf(0) }
@@ -277,52 +273,14 @@ private fun MainScreen(onLogout: () -> Unit) {
         sharedUploadBusy = true
         sharedUploadMessage = ""
         mainScope.launch {
-            val accepted = mutableListOf<android.net.Uri>()
-            var firstFailure = ""
             try {
-                // UploadRepository owns Compose state and unsynchronized maps; its synchronous
-                // enqueue contract is Main-confined. Yield between items to keep the UI responsive.
-                try {
-                    AppGraph.uploads.requireCapacity(uris.size)
-                } catch (cancel: kotlinx.coroutines.CancellationException) {
-                    throw cancel
-                } catch (_: Exception) {
-                    sharedUploadMessage = "上传队列容量不足；未上传任何分享文件，可稍后重试或取消。"
-                    return@launch
-                }
-                for (uri in uris) {
-                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                    try {
-                        AppGraph.uploads.enqueue(uri, "0", allowEphemeralSource = true)
-                        accepted += uri
-                    } catch (cancel: kotlinx.coroutines.CancellationException) {
-                        throw cancel
-                    } catch (error: Exception) {
-                        if (firstFailure.isBlank()) firstFailure = error.message.orEmpty()
-                    }
-                    yield()
-                }
-                com.cloud123.app.core.SharedUploadInbox.acknowledge(accepted)
-                if (accepted.isNotEmpty()) {
-                    tab = 2
-                    uploadRequest++
-                }
+                AppGraph.uploads.enqueueBatch(uris.map { it to "0" }, allowEphemeralSource = true)
+                com.cloud123.app.core.SharedUploadInbox.acknowledge(uris)
                 sharedUploadUris = com.cloud123.app.core.SharedUploadInbox.snapshot()
-                sharedUploadMessage = when {
-                    sharedUploadUris.isEmpty() -> ""
-                    accepted.isNotEmpty() -> "已加入上传 ${accepted.size} 项；${sharedUploadUris.size} 项失败并保留待处理：$firstFailure"
-                    else -> "未上传任何分享文件：$firstFailure"
-                }
-            } catch (cancel: kotlinx.coroutines.CancellationException) {
-                // Enqueued tasks are durable; remove accepted URIs from the inbox even if this
-                // screen's scope is cancelled before the normal result path runs.
-                withContext(NonCancellable) {
-                    if (accepted.isNotEmpty()) {
-                        com.cloud123.app.core.SharedUploadInbox.acknowledge(accepted)
-                        sharedUploadUris = com.cloud123.app.core.SharedUploadInbox.snapshot()
-                    }
-                }
-                throw cancel
+                tab = 2
+                uploadRequest++
+            } catch (error: Exception) {
+                sharedUploadMessage = error.userMessage("分享文件未加入上传队列，请稍后重试")
             } finally {
                 sharedUploadBusy = false
             }
@@ -534,7 +492,6 @@ private fun MainScreen(onLogout: () -> Unit) {
     // 只采样页面内容。底栏、迷你播放器及弹窗不参与背景采样。
     val appearance = LocalAppearance.current
     val filesVm = filesViewModel()
-    LaunchedEffect(filesRefresh) { if (filesRefresh > 0) filesVm.refreshSilently() }
     LaunchedEffect(tab) { if (tab != 0) filesVm.exitSelection() }
     val selecting by remember(filesVm, tab) { derivedStateOf { tab == 0 && filesVm.state.selectionMode } }
     val showDock = !(tab == 1 && mediaImmersive) && !selecting
@@ -594,6 +551,7 @@ private fun MainScreen(onLogout: () -> Unit) {
                     onPendingFolderConsumed = { pendingFolder = null },
                     pendingOpenFile = pendingOpenFile,
                     onPendingOpenFileConsumed = { pendingOpenFile = null },
+                    refreshSignal = filesRefresh,
                     topRequest = filesTopRequest,
                     organizeDoneSignal = organizeDoneSignal,
                     onPlayMedia = { file, parent ->

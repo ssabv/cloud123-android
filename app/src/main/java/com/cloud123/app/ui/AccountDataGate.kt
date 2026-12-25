@@ -1,5 +1,9 @@
 package com.cloud123.app.ui
 
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.cloud123.app.ui.mine.MineViewModel
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -49,6 +53,16 @@ internal fun AccountDataGate(token: String, content: @Composable () -> Unit) {
     key(token, session) {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
+        val owner = remember {
+            object : ViewModelStoreOwner {
+                override val viewModelStore = ViewModelStore()
+            }
+        }
+        DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
+        val mine: MineViewModel = viewModel(
+            viewModelStoreOwner = owner,
+            factory = viewModelFactory { initializer { MineViewModel(AppGraph.users) } },
+        )
         var ready by remember { mutableStateOf(false) }
         var error by remember { mutableStateOf("") }
         var uid by remember { mutableStateOf<Long?>(null) }
@@ -109,7 +123,7 @@ internal fun AccountDataGate(token: String, content: @Composable () -> Unit) {
                 uid = null; ready = true
             } catch (cancel: CancellationException) { throw cancel }
             catch (_: AuthExpiredException) { expireVerification() }
-            catch (failure: Exception) { error = failure.message ?: "本地库初始化失败" }
+            catch (failure: Exception) { error = failure.userMessage("本地库初始化失败") }
             finally { busy = false }
         }
         LaunchedEffect(attempt) {
@@ -142,9 +156,8 @@ internal fun AccountDataGate(token: String, content: @Composable () -> Unit) {
                 }
 
                 checkSession()
-                val profile = AppGraph.users.profile()
+                val profile = mine.verifyProfile(verifiedUid)
                 checkSession()
-                require(profile.uid > 0) { "服务端未返回有效UID，未打开本地库" }
 
                 if (ready && verifiedUid == profile.uid) {
                     // Same account: keep the already-rendered UI and refresh the verification.
@@ -166,7 +179,7 @@ internal fun AccountDataGate(token: String, content: @Composable () -> Unit) {
             catch (failure: Exception) {
                 // A transient profile/network failure must not block a previously verified
                 // same-session local library. Auth expiry changes AuthState and removes this gate.
-                if (!ready) error = failure.message ?: "账号身份读取失败"
+                if (!ready) error = failure.userMessage("账号身份读取失败")
                 busy = false
             }
             finally { busy = false }
@@ -175,8 +188,6 @@ internal fun AccountDataGate(token: String, content: @Composable () -> Unit) {
         // 失败时页面上有重试/退出登录按钮可用。
         androidx.activity.compose.BackHandler(enabled = !ready) { }
         if (ready) {
-            val owner = remember { object : ViewModelStoreOwner { override val viewModelStore = ViewModelStore() } }
-            DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
             CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
                 Box(Modifier.fillMaxSize()) {
                     content()
@@ -213,7 +224,7 @@ internal fun AccountDataGate(token: String, content: @Composable () -> Unit) {
                             if (failures.isNotEmpty()) android.widget.Toast.makeText(context, failures.joinToString("；"), android.widget.Toast.LENGTH_LONG).show()
                         }
                         catch (cancel: CancellationException) { throw cancel }
-                        catch (failure: Exception) { error = failure.message ?: "退出失败" }
+                        catch (failure: Exception) { error = failure.userMessage("退出失败") }
                         finally { busy = false }
                     }
                 },

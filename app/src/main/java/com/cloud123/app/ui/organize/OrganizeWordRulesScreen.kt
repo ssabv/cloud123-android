@@ -73,6 +73,7 @@ fun OrganizeWordRulesScreen(lines: List<String>, mode: String, onBack: () -> Uni
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = FontSize.caption)
         Spacer(Modifier.height(8.dp))
         TextAreaField(
+            label = "识别词，每行一条规则",
             value = text,
             onValueChange = { if (it.length <= 512_000) { text = it; result = ""; error = "" } },
             modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = Space.sm),

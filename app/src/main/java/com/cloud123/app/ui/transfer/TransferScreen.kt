@@ -1,5 +1,8 @@
 package com.cloud123.app.ui.transfer
 
+import com.cloud123.app.ui.displayMessage
+import androidx.lifecycle.repeatOnLifecycle
+import com.cloud123.app.ui.userMessage
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.RowScope
 import com.cloud123.app.core.formatSize
@@ -98,6 +101,8 @@ fun TransferScreen(bottomClearance: Dp, offlineRequest: Int = 0, downloadRequest
     var showAddMenu by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var downloadMessage by remember { mutableStateOf("") }
+    var downloadRefresh by remember { mutableStateOf(0) }
+    var uploadError by remember { mutableStateOf("") }
     var destinationLabel by remember { mutableStateOf(repository.destinationLabel()) }
     var isDefaultDestination by remember { mutableStateOf(repository.isDefaultDestination()) }
     val destinationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -105,7 +110,7 @@ fun TransferScreen(bottomClearance: Dp, offlineRequest: Int = 0, downloadRequest
             val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { repository.setDestination(uri) }
             destinationLabel = repository.destinationLabel()
             isDefaultDestination = repository.isDefaultDestination()
-            downloadMessage = result.fold({ "保存目录已更新；暂停或失败的任务请点击继续/重试" }, { it.message ?: "保存目录授权失败" })
+            downloadMessage = result.fold({ "保存目录已更新；暂停或失败的任务请点击继续/重试" }, { it.userMessage("保存目录授权失败") })
         }
     }
     var showAllFilesDialog by remember { mutableStateOf(false) }
@@ -138,11 +143,12 @@ fun TransferScreen(bottomClearance: Dp, offlineRequest: Int = 0, downloadRequest
     }
     val uploadLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         if (uris.isNotEmpty()) {
-            runCatching {
-                AppGraph.uploads.requireCapacity(uris.size)
-                uris.forEach { AppGraph.uploads.enqueue(it, "0") }
-            }.onFailure { downloadMessage = it.message ?: "上传准备失败" }
             tab = TransferTab.UPLOAD
+            uploadError = ""
+            scope.launch {
+                runCatching { AppGraph.uploads.enqueueBatch(uris.map { it to "0" }) }
+                    .onFailure { uploadError = it.userMessage("上传准备失败，请重新选择文件") }
+            }
         }
     }
 
@@ -156,13 +162,17 @@ fun TransferScreen(bottomClearance: Dp, offlineRequest: Int = 0, downloadRequest
         if (uploadRequest > 0) tab = TransferTab.UPLOAD
     }
 
-    LaunchedEffect(tab, active) {
-        if (!active) return@LaunchedEffect
-        while (isActive) {
-            if (tab == TransferTab.DOWNLOAD) {
-                snapshots = repository.snapshots()
+    LaunchedEffect(tab, active, repository, downloadRefresh, lifecycleOwner) {
+        if (!active || tab != TransferTab.DOWNLOAD) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (isActive) {
+                try {
+                    snapshots = repository.snapshots()
+                } catch (error: Exception) {
+                    downloadMessage = error.userMessage("下载记录刷新失败，请稍后重试")
+                }
+                delay(1_000)
             }
-            delay(1_000)
         }
     }
     LaunchedEffect(tab, offlineRefresh, active) {
@@ -174,7 +184,7 @@ fun TransferScreen(bottomClearance: Dp, offlineRequest: Int = 0, downloadRequest
                 offlineError = ""
             }.onFailure {
                 if (it is kotlinx.coroutines.CancellationException) throw it
-                offlineError = it.message ?: "离线任务加载失败"
+                offlineError = it.userMessage("离线任务加载失败")
             }
             delay(5_000)
         }
@@ -215,7 +225,7 @@ fun TransferScreen(bottomClearance: Dp, offlineRequest: Int = 0, downloadRequest
                     isDefaultDestination = repository.isDefaultDestination()
                     downloadMessage = result.fold(
                         { "保存目录已更新；暂停或失败的任务请点击继续/重试" },
-                        { it.message ?: "保存目录不可用" },
+                        { it.userMessage("保存目录不可用") },
                     )
                 }
             },
@@ -253,7 +263,7 @@ fun TransferScreen(bottomClearance: Dp, offlineRequest: Int = 0, downloadRequest
                                         isDefaultDestination = true
                                         downloadMessage = "已恢复默认保存目录 Download/123云盘"
                                     }
-                                    .onFailure { downloadMessage = it.message ?: "恢复默认目录失败" }
+                                    .onFailure { downloadMessage = it.userMessage("恢复默认目录失败") }
                             })
                         }
                     }
@@ -264,31 +274,30 @@ fun TransferScreen(bottomClearance: Dp, offlineRequest: Int = 0, downloadRequest
                         onVerify = { id ->
                             scope.launch {
                                 downloadMessage = ""
-                                try {
-                                    repository.verifyLegacy(id)
-                                } catch (cancel: kotlinx.coroutines.CancellationException) {
-                                    throw cancel
-                                } catch (failure: Exception) {
-                                    downloadMessage = failure.message ?: "旧下载校验失败"
-                                }
-                                snapshots = repository.snapshots()
+                                runCatching { repository.verifyLegacy(id) }
+                                    .onFailure { downloadMessage = it.userMessage("旧下载校验失败") }
+                                downloadRefresh++
                             }
                         },
                         onPause = { id ->
-                            runCatching { repository.pause(id) }.onFailure { downloadMessage = it.message ?: "暂停失败" }
-                            snapshots = repository.snapshots()
+                            runCatching { repository.pause(id) }.onFailure { downloadMessage = it.userMessage("暂停失败") }
+                            downloadRefresh++
                         },
                         onRetry = { id ->
-                            runCatching { repository.retry(id) }.onFailure { downloadMessage = it.message ?: "重试失败" }
-                            snapshots = repository.snapshots()
+                            runCatching { repository.retry(id) }.onFailure { downloadMessage = it.userMessage("重试失败") }
+                            downloadRefresh++
                         },
-                        onCancel = {
-                            runCatching { repository.cancel(it) }.onFailure { downloadMessage = it.message ?: "取消失败" }
-                            snapshots = repository.snapshots()
+                        onCancel = { id ->
+                            scope.launch {
+                                runCatching { repository.cancel(id) }.onFailure { downloadMessage = it.userMessage("取消失败") }
+                                downloadRefresh++
+                            }
                         },
                         onClearFinished = {
-                            runCatching { repository.clearFinished() }.onFailure { downloadMessage = it.message ?: "清理记录失败" }
-                            snapshots = repository.snapshots()
+                            scope.launch {
+                                runCatching { repository.clearFinished() }.onFailure { downloadMessage = it.userMessage("清理记录失败") }
+                                downloadRefresh++
+                            }
                         },
                         onOpen = { task ->
                             if (!openDownloadedFile(context, task)) downloadMessage = "没有可打开此文件的应用，或文件已被移动"
@@ -296,7 +305,12 @@ fun TransferScreen(bottomClearance: Dp, offlineRequest: Int = 0, downloadRequest
                     )
                 }
 
-                TransferTab.UPLOAD -> UploadList(bottomClearance)
+                TransferTab.UPLOAD -> {
+                    if (uploadError.isNotBlank()) {
+                        Text(uploadError, color = MiuixTheme.colorScheme.error, fontSize = FontSize.sub, modifier = Modifier.padding(Space.md))
+                    }
+                    UploadList(bottomClearance)
+                }
 
                 TransferTab.OFFLINE -> OfflineList(
                     bottomClearance = bottomClearance,
@@ -306,14 +320,14 @@ fun TransferScreen(bottomClearance: Dp, offlineRequest: Int = 0, downloadRequest
                     onCancel = { task ->
                         scope.launch {
                             runCatching { AppGraph.offline.abort(listOf(task.id)) }
-                                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; offlineError = it.message ?: "取消失败" }
+                                .onFailure { offlineError = it.userMessage("取消失败") }
                             offlineRefresh++
                         }
                     },
                     onRetry = { task ->
                         scope.launch {
                             runCatching { AppGraph.offline.retry(listOf(task.id)) }
-                                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; offlineError = it.message ?: "重试失败" }
+                                .onFailure { offlineError = it.userMessage("重试失败") }
                             offlineRefresh++
                         }
                     },
@@ -321,7 +335,7 @@ fun TransferScreen(bottomClearance: Dp, offlineRequest: Int = 0, downloadRequest
                         scope.launch {
                             runCatching { AppGraph.offline.remove(listOf(task.id)) }
                                 .onSuccess { offlineTasks = offlineTasks.filterNot { it.id == task.id }; offlineError = "" }
-                                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; offlineError = it.message ?: "删除失败" }
+                                .onFailure { offlineError = it.userMessage("删除失败") }
                             offlineRefresh++
                         }
                     },
@@ -329,7 +343,7 @@ fun TransferScreen(bottomClearance: Dp, offlineRequest: Int = 0, downloadRequest
                         scope.launch {
                             runCatching { AppGraph.offline.removeByStatus(listOf(2)) }
                                 .onSuccess { offlineTasks = offlineTasks.filterNot { it.success }; offlineError = "" }
-                                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; offlineError = it.message ?: "清空失败" }
+                                .onFailure { offlineError = it.userMessage("清空失败") }
                             offlineRefresh++
                         }
                     },
@@ -482,7 +496,7 @@ private fun UploadRow(task: UploadTask, retryAvailable: Boolean, onRetry: () -> 
     val paused = task.phase == UploadPhase.PAUSED
     TransferCard(
         name = task.name,
-        status = if (failed) task.error.ifBlank { task.phase.label } else task.phase.label,
+        status = if (failed || paused) task.error.displayMessage(task.phase.label) else task.phase.label,
         bytes = task.bytes,
         total = task.size,
         speed = if (task.phase == UploadPhase.UPLOADING) task.speed else 0,
@@ -591,7 +605,7 @@ private fun GroupHeader(title: String, action: @Composable (() -> Unit)? = null)
 private fun DownloadRow(task: DownloadSnapshot, onCancel: (Long) -> Unit, onPause: (Long) -> Unit, onRetry: (Long) -> Unit, onVerify: (Long) -> Unit, onOpen: (DownloadSnapshot) -> Unit = {}) {
     TransferCard(
         name = task.name,
-        status = task.statusLabel(),
+        status = task.statusLabel().displayMessage("下载状态暂时不可用，请稍后重试"),
         bytes = task.bytes,
         total = task.totalBytes,
         speed = if (task.running) task.speed else 0,

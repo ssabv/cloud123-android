@@ -1,5 +1,6 @@
 package com.cloud123.app.ui.community
 
+import com.cloud123.app.ui.userMessage
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,7 +38,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.cloud123.app.core.ApiException
 import com.cloud123.app.data.parseSharedLink
 import com.cloud123.app.data.community.CommunityApi
 import com.cloud123.app.data.community.CommunityDeadLinkApi
@@ -46,7 +46,6 @@ import com.cloud123.app.data.community.CommunityDeadLinkStatus
 import com.cloud123.app.data.community.CommunityLoginDialog
 import com.cloud123.app.data.community.CommunityLoginRequiredException
 import com.cloud123.app.data.community.CommunityPost
-import com.cloud123.app.data.community.CommunityReplyException
 import com.cloud123.app.data.community.CommunitySessionStore
 import com.cloud123.app.data.community.CommunitySite
 import com.cloud123.app.data.community.CommunityThread
@@ -64,6 +63,8 @@ import com.cloud123.app.ui.theme.FontSize
 import com.cloud123.app.ui.theme.MiuixSymbols
 import com.cloud123.app.ui.theme.Radius
 import com.cloud123.app.ui.theme.Space
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -73,6 +74,14 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+private fun safeShareKeyHash(shareKey: String): String? = try {
+    shareKeyHash(shareKey)
+} catch (cancel: CancellationException) {
+    throw cancel
+} catch (_: Exception) {
+    null
+}
 
 @Composable
 fun CommunityScreen(
@@ -91,6 +100,7 @@ fun CommunityScreen(
     var query by rememberSaveable { mutableStateOf(initialQuery) }
     var posts by remember { mutableStateOf<List<CommunityPost>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
+    var searched by remember { mutableStateOf(false) }
     var deadLinkStatuses by remember { mutableStateOf<List<CommunityDeadLinkStatus>>(emptyList()) }
     var deadLinkSharingEnabled by remember { mutableStateOf(CommunitySessionStore.deadLinkSharingEnabled()) }
     var deadLinkRequestId by remember { mutableStateOf(0) }
@@ -104,6 +114,23 @@ fun CommunityScreen(
     var deadLinkInfoOpen by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
+    var searchJob by remember { mutableStateOf<Job?>(null) }
+    var searchGeneration by remember { mutableStateOf(0) }
+
+    fun invalidateSearch() {
+        searchGeneration += 1
+        searchJob?.cancel()
+        searchJob = null
+        searching = false
+        searched = false
+        posts = emptyList()
+        deadLinkStatuses = emptyList()
+        deadLinkRequestId += 1
+        error = ""
+    }
+
+    fun isCurrentSearch(requestId: Int, searchQuery: String, searchDomain: String): Boolean =
+        requestId == searchGeneration && query.trim() == searchQuery && domain == searchDomain
 
     fun refreshDeadLinkStatuses(targetPosts: List<CommunityPost>) {
         val requestId = ++deadLinkRequestId
@@ -118,13 +145,29 @@ fun CommunityScreen(
     }
 
     LaunchedEffect(domain, credentials) {
-        credentials = CommunitySessionStore.credentials(domain)
-        loggedIn = credentials?.let { runCatching { CommunityApi.isLoggedIn(domain, it) }.getOrDefault(false) } ?: false
+        val currentCredentials = CommunitySessionStore.credentials(domain)
+        credentials = currentCredentials
+        loggedIn = if (currentCredentials == null) {
+            false
+        } else {
+            try {
+                CommunityApi.isLoggedIn(domain, currentCredentials)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                false
+            }
+        }
     }
 
     fun search() {
-        if (query.isBlank() || searching) return
+        val searchQuery = query.trim()
+        if (searchQuery.isBlank()) return
         keyboard?.hide()
+        searchJob?.cancel()
+        val searchDomain = domain
+        val searchCredentials = credentials
+        val requestId = ++searchGeneration
         searching = true
         error = ""
         selected = null
@@ -133,23 +176,35 @@ fun CommunityScreen(
         deadLinkRequestId += 1
         posts = emptyList()
         deadLinkStatuses = emptyList()
-        scope.launch {
-            runCatching { CommunityApi.search(domain, query.trim(), credentials) }
-                .onSuccess {
-                    posts = it
-                    refreshDeadLinkStatuses(it)
-                }
-                .onFailure {
-                    if (it is kotlinx.coroutines.CancellationException) throw it
-                    if (it is CommunityLoginRequiredException) {
-                        runCatching { CommunitySessionStore.clear(domain) }
-                        credentials = null
-                        loggedIn = false
-                        loginOpen = true
+        searchJob = scope.launch {
+            try {
+                val result = CommunityApi.search(searchDomain, searchQuery, searchCredentials)
+                if (!isCurrentSearch(requestId, searchQuery, searchDomain)) return@launch
+                searched = true
+                posts = result
+                refreshDeadLinkStatuses(result)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (problem: Exception) {
+                if (!isCurrentSearch(requestId, searchQuery, searchDomain)) return@launch
+                if (problem is CommunityLoginRequiredException) {
+                    try {
+                        CommunitySessionStore.clear(searchDomain)
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (_: Exception) {
                     }
-                    error = it.message ?: "搜索失败"
+                    credentials = null
+                    loggedIn = false
+                    loginOpen = true
                 }
-            searching = false
+                error = problem.userMessage("搜索失败")
+            } finally {
+                if (isCurrentSearch(requestId, searchQuery, searchDomain)) {
+                    searching = false
+                    searchJob = null
+                }
+            }
         }
     }
 
@@ -170,47 +225,53 @@ fun CommunityScreen(
         error = ""
         loadingThread = true
         scope.launch {
-            runCatching { CommunityApi.thread(domain, post.id, credentials) }
-                .onSuccess { loaded ->
-                    if (selected?.id != post.id) return@onSuccess
-                    thread = loaded
-                    val share = loaded.shareLink?.let(::parseSharedLink)
-                    val currentHash = share?.let { runCatching { shareKeyHash(it.shareKey) }.getOrNull() }
-                    if (deadLinkSharingEnabled) {
-                        scope.launch {
-                            var statuses = CommunityDeadLinkApi.queryStatuses(listOf(post.id))
-                            if (selected?.id != post.id || !deadLinkSharingEnabled) return@launch
-                            if (currentHash != null) {
-                                // The thread now points at a different link. Clear only the old exact
-                                // hashes, while keeping the current link subject to real transfer checks.
-                                replacedDeadLinkHashPrefixes(statuses, post.id, currentHash).forEach { oldPrefix ->
-                                    if (CommunityDeadLinkApi.reportAliveHashPrefix(post.id, oldPrefix)) {
-                                        statuses = statuses.filterNot { it.linkHashPrefix == oldPrefix }
-                                    }
+            try {
+                val loaded = CommunityApi.thread(domain, post.id, credentials)
+                if (selected?.id != post.id) return@launch
+                thread = loaded
+                val share = loaded.shareLink?.let(::parseSharedLink)
+                val currentHash = share?.let { safeShareKeyHash(it.shareKey) }
+                if (deadLinkSharingEnabled) {
+                    scope.launch {
+                        var statuses = CommunityDeadLinkApi.queryStatuses(listOf(post.id))
+                        if (selected?.id != post.id || !deadLinkSharingEnabled) return@launch
+                        if (currentHash != null) {
+                            // The thread now points at a different link. Clear only the old exact
+                            // hashes, while keeping the current link subject to real transfer checks.
+                            replacedDeadLinkHashPrefixes(statuses, post.id, currentHash).forEach { oldPrefix ->
+                                if (CommunityDeadLinkApi.reportAliveHashPrefix(post.id, oldPrefix)) {
+                                    statuses = statuses.filterNot { it.linkHashPrefix == oldPrefix }
                                 }
                             }
-                            deadLinkStatuses = deadLinkStatuses.filterNot { it.tid == post.id } + statuses
-                            deadLinkStatus = if (currentHash != null) {
-                                statuses.firstOrNull { it.linkHashPrefix == communityLinkHashPrefix(currentHash) }
-                            } else {
-                                // Hidden link: warn before the user spends a reply.
-                                statuses.maxByOrNull { it.lastReportedAt }
-                            }
-                            // Merely revealing a link does not establish that it works.
-                            // reportAlive is sent after the existing transfer flow confirms success.
                         }
+                        deadLinkStatuses = deadLinkStatuses.filterNot { it.tid == post.id } + statuses
+                        deadLinkStatus = if (currentHash != null) {
+                            statuses.firstOrNull { it.linkHashPrefix == communityLinkHashPrefix(currentHash) }
+                        } else {
+                            // Hidden link: warn before the user spends a reply.
+                            statuses.maxByOrNull { it.lastReportedAt }
+                        }
+                        // Merely revealing a link does not establish that it works.
+                        // reportAlive is sent after the existing transfer flow confirms success.
                     }
                 }
-                .onFailure {
-                    if (it is kotlinx.coroutines.CancellationException) throw it
-                    if (it is CommunityLoginRequiredException) {
-                        runCatching { CommunitySessionStore.clear(domain) }
-                        credentials = null
-                        loggedIn = false
-                        loginOpen = true
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (problem: Exception) {
+                if (selected?.id != post.id) return@launch
+                if (problem is CommunityLoginRequiredException) {
+                    try {
+                        CommunitySessionStore.clear(domain)
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (_: Exception) {
                     }
-                    error = it.message ?: "帖子加载失败"
+                    credentials = null
+                    loggedIn = false
+                    loginOpen = true
                 }
+                error = problem.userMessage("帖子加载失败")
+            }
             if (selected?.id == post.id) loadingThread = false
         }
     }
@@ -227,7 +288,7 @@ fun CommunityScreen(
                 }.onSuccess { link ->
                     progress = "进入转存"
                     parseSharedLink(link)?.let { parsed ->
-                        val currentHash = runCatching { shareKeyHash(parsed.shareKey) }.getOrNull()
+                        val currentHash = safeShareKeyHash(parsed.shareKey)
                         val replacedHashes = if (deadLinkSharingEnabled && currentHash != null) {
                             replacedDeadLinkHashPrefixes(deadLinkStatuses, post.id, currentHash).toSet()
                         } else emptySet()
@@ -238,21 +299,29 @@ fun CommunityScreen(
                     if (problem is kotlinx.coroutines.CancellationException) throw problem
                     error = when (problem) {
                         is CommunityLoginRequiredException -> {
-                            runCatching { CommunitySessionStore.clear(domain) }
+                            try {
+                                CommunitySessionStore.clear(domain)
+                            } catch (cancel: CancellationException) {
+                                throw cancel
+                            } catch (_: Exception) {
+                            }
                             credentials = null
                             loggedIn = false
                             loginOpen = true
                             "请先登录社区后再解锁隐藏链接"
                         }
-                        is CommunityReplyException, is ApiException -> problem.message ?: "获取分享链接失败"
-                        else -> problem.message ?: "获取分享链接失败"
+                        else -> problem.userMessage("获取分享链接失败")
                     }
                 }
             } finally {
                 transferBusy = false
-                replyReservationResetAvailable = runCatching {
+                replyReservationResetAvailable = try {
                     CommunitySessionStore.hasReplyAttempt(domain, post.id)
-                }.getOrDefault(false)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    false
+                }
             }
         }
     }
@@ -261,15 +330,12 @@ fun CommunityScreen(
     val deadLinkStatusByTid = deadLinkStatuses.groupBy { it.tid }
     fun selectDomain(option: String) {
         if (domain == option) return
+        invalidateSearch()
         domain = option
         CommunitySessionStore.selectDomain(option)
         credentials = CommunitySessionStore.credentials(option)
-        posts = emptyList()
-        deadLinkStatuses = emptyList()
         deadLinkStatus = null
-        error = ""
         progress = ""
-        deadLinkRequestId += 1
     }
     val handleBack = {
         if (showSettings) {
@@ -369,6 +435,7 @@ fun CommunityScreen(
                         onClick = {
                             if (transferBusy) return@Button
                             if (loggedIn) {
+                                invalidateSearch()
                                 CommunitySessionStore.clear(domain)
                                 credentials = null
                                 loggedIn = false
@@ -383,6 +450,7 @@ fun CommunityScreen(
                 CloudSearch(
                     query = query,
                     onQueryChange = {
+                        if (it != query) invalidateSearch()
                         query = it
                         onQueryChanged(it)
                     },
@@ -393,7 +461,7 @@ fun CommunityScreen(
                 when {
                     searching -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                     error.isNotBlank() -> Text(error, Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm), color = MiuixTheme.colorScheme.error)
-                    query.isNotBlank() && posts.isEmpty() -> Text("没有找到相关帖子", Modifier.fillMaxWidth().padding(24.dp), color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    searched && posts.isEmpty() -> Text("没有找到相关帖子", Modifier.fillMaxWidth().padding(24.dp), color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 }
                 LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(posts, key = { it.id }) { row ->
@@ -418,7 +486,7 @@ fun CommunityScreen(
                     Text("作者：${post.author.ifBlank { "未知" }}    ${post.publishedAt}", Modifier.fillMaxWidth().padding(horizontal = Space.md), fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     Spacer(Modifier.height(Space.sm))
                     val share = detail.shareLink?.let(::parseSharedLink)
-                    val shareHash = share?.let { runCatching { shareKeyHash(it.shareKey) }.getOrNull() }
+                    val shareHash = share?.let { safeShareKeyHash(it.shareKey) }
                     val matchingStatus = deadLinkStatus?.takeIf {
                         deadLinkSharingEnabled && it.tid == post.id &&
                             (shareHash == null || it.linkHashPrefix == communityLinkHashPrefix(shareHash))
@@ -500,7 +568,13 @@ fun CommunityScreen(
                     top.yukonga.miuix.kmp.basic.TextButton(
                         modifier = Modifier.weight(1f), text = "确认解除",
                         onClick = {
-                            val reset = runCatching { CommunitySessionStore.resetReplyAttempt(domain, post.id) }.getOrDefault(false)
+                            val reset = try {
+                                CommunitySessionStore.resetReplyAttempt(domain, post.id)
+                            } catch (cancel: CancellationException) {
+                                throw cancel
+                            } catch (_: Exception) {
+                                false
+                            }
                             replyReservationResetAvailable = !reset
                             error = if (reset) "已解除本帖保护；每日计数仍保留，请确认没有重复回复再重试" else "无法保存回复保护变更，请勿重复尝试"
                             resetReplyConfirmation = false
@@ -518,6 +592,7 @@ fun CommunityScreen(
             domain = domain,
             onDismiss = { loginOpen = false },
             onLoggedIn = { saved ->
+                if (searching) invalidateSearch()
                 credentials = saved
                 loggedIn = true
                 loginOpen = false

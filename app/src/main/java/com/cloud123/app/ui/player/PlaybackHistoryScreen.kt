@@ -1,5 +1,7 @@
 package com.cloud123.app.ui.player
 
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.collectAsState
 import com.cloud123.app.ui.components.copyPlainText
 
 import kotlinx.coroutines.launch
@@ -44,7 +46,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -76,10 +77,10 @@ import com.cloud123.app.ui.theme.Space
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PlaybackHistoryScreen(onClose: () -> Unit, onPlay: (PanFile, String) -> Unit) {
-    var revision by remember { mutableIntStateOf(0) }
     val store = remember { AppGraph.playback }
-    val all = remember(revision) { store.list() }
-    val records = remember(all) { all.filter { !it.finished } }
+    val revision by store.revision.collectAsState()
+    val all by produceState<List<PlaybackRecord>?>(null, store, revision) { value = store.list() }
+    val records = remember(all) { all.orEmpty().filter { !it.finished } }
     val storageError = store.storageError
     val recoveryAvailable = store.recoveryRaw() != null
     val clipboard = LocalClipboard.current
@@ -141,13 +142,14 @@ fun PlaybackHistoryScreen(onClose: () -> Unit, onPlay: (PanFile, String) -> Unit
                         TextButton(modifier = Modifier.fillMaxWidth(), 
                             text = "删除",
                             onClick = {
-                            if (store.remove(target.etag)) {
-                                revision += 1
-                                Toast.makeText(context, "已删除该条播放记录", Toast.LENGTH_SHORT).show()
-                            } else {
-                                Toast.makeText(context, store.storageError.ifBlank { "播放记录未修改" }, Toast.LENGTH_LONG).show()
-                            }
                             removeTarget = null
+                            scope.launch {
+                                if (store.remove(target.etag)) {
+                                    Toast.makeText(context, "已删除该条播放记录", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    Toast.makeText(context, store.storageError.ifBlank { "播放记录未修改" }, Toast.LENGTH_LONG).show()
+                                }
+                            }
                         },
                             colors = ButtonDefaults.textButtonColors(color = MiuixTheme.colorScheme.error, textColor = MiuixTheme.colorScheme.onPrimary),
                             insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
@@ -187,13 +189,13 @@ fun PlaybackHistoryScreen(onClose: () -> Unit, onPlay: (PanFile, String) -> Unit
                         TextButton(modifier = Modifier.fillMaxWidth(), 
                             text = "清空",
                             onClick = {
-                            if (store.clear()) {
-                                confirmClear = false
-                                revision += 1
-                                Toast.makeText(context, "已清空播放记录", Toast.LENGTH_SHORT).show()
-                            } else {
-                                confirmClear = false
-                                Toast.makeText(context, store.storageError.ifBlank { "播放记录未修改" }, Toast.LENGTH_LONG).show()
+                            confirmClear = false
+                            scope.launch {
+                                if (store.clear()) {
+                                    Toast.makeText(context, "已清空播放记录", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    Toast.makeText(context, store.storageError.ifBlank { "播放记录未修改" }, Toast.LENGTH_LONG).show()
+                                }
                             }
                         },
                             colors = ButtonDefaults.textButtonColors(color = MiuixTheme.colorScheme.error, textColor = MiuixTheme.colorScheme.onPrimary),
@@ -221,13 +223,14 @@ fun PlaybackHistoryScreen(onClose: () -> Unit, onPlay: (PanFile, String) -> Unit
                     TextButton(
                         modifier = Modifier.weight(1f), text = "清除并重建",
                         onClick = {
-                            if (store.clearCorruptHistory()) {
-                                revision += 1
-                                Toast.makeText(context, "已清除损坏播放记录，可重新保存", Toast.LENGTH_SHORT).show()
-                            } else {
-                                Toast.makeText(context, store.storageError.ifBlank { "原始记录未清除" }, Toast.LENGTH_LONG).show()
-                            }
                             confirmClearCorrupt = false
+                            scope.launch {
+                                if (store.clearCorruptHistory()) {
+                                    Toast.makeText(context, "已清除损坏播放记录，可重新保存", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    Toast.makeText(context, store.storageError.ifBlank { "原始记录未清除" }, Toast.LENGTH_LONG).show()
+                                }
+                            }
                         },
                         colors = ButtonDefaults.textButtonColors(color = MiuixTheme.colorScheme.error, textColor = MiuixTheme.colorScheme.onPrimary),
                         insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp), minWidth = 0.dp,

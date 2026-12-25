@@ -1,5 +1,6 @@
 package com.cloud123.app.data
 
+import com.cloud123.app.core.OrganizePrefs
 import com.cloud123.app.core.UiStyle
 
 import org.json.JSONArray
@@ -11,7 +12,12 @@ internal object BackupValidation {
     private val integerPlayer = setOf("seekBack", "seekForward", "autoHide", "audioBoost", "preloadNext", "completionPercent", "subFontSize", "subPosition", "subDelay")
     private val stringPlayer = setOf("cacheLevel", "audioLang", "subtitleLang", "fillMode", "aspectRatio", "playMode", "orientation", "introSource")
     private val booleanOrganize = setOf("tmdb_api_key_explicit", "archive_mode", "collection_folder", "season_folder", "clean_cleanup_source")
-    private val stringOrganize = setOf("tmdb_api_key", "library_root_id", "library_root_name", "clean_exclude_words", "clean_drop_suffixes", "recognition_word_rules", "recognition_word_mode", "recognition_special_groups", "recognition_special_kinds", "recognition_fixed_mappings", "naming_rules", "naming_customization", "recognition_category_rules")
+    private val stringOrganize = setOf(
+        OrganizePrefs.KEY_TMDB_BASE, "tmdb_api_key", "library_root_id", "library_root_name",
+        "clean_exclude_words", "clean_drop_suffixes", "recognition_word_rules", "recognition_word_mode",
+        "recognition_special_groups", "recognition_special_kinds", "recognition_fixed_mappings",
+        "naming_rules", "naming_customization", "recognition_category_rules",
+    )
 
     fun depth(text: String, maximum: Int = 48) {
         var depth = 0; var quoted = false; var escaped = false
@@ -52,6 +58,9 @@ internal object BackupValidation {
         for (i in 0 until array.length()) require(array.get(i) is String) { "备份列表必须是字符串" }
     }
     fun validate(name: String, key: String, value: Any?) {
+        if (name == "cloud123_organize_prefs") {
+            require(key in stringOrganize || key in booleanOrganize) { "未知的整理设置字段" }
+        }
         if (value == null) return
         val expected = when (name) {
             "appearance" -> if (key == "theme_mode" || key == UiStyle.KEY) "string" else null
@@ -69,6 +78,10 @@ internal object BackupValidation {
         require(when (expected) { "string" -> value is String; "boolean" -> value is Boolean; "int" -> value is Int; "long" -> value is Long || value is Int; "float" -> value is Float || value is Double; else -> true }) { "备份字段类型无效：$name/$key" }
         if (value !is String) return
         when (name to key) {
+            "cloud123_organize_prefs" to OrganizePrefs.KEY_TMDB_BASE -> {
+                // 旧备份可含 HTTP 地址，只能作为待修改的草稿，实际启用前另行验证 HTTPS。
+                require(value.length <= 2048 && value.none { it.isISOControl() }) { "TMDB 地址格式无效" }
+            }
             "appearance" to UiStyle.KEY -> require(UiStyle.entries.any { it.name == value }) { "界面风格无效" }
             "cloud123_organize_prefs" to "recognition_category_rules" -> com.cloud123.app.core.OrganizeCategories.validate(if (value.isBlank()) emptyList() else value.lines())
             "cloud123_organize_prefs" to "recognition_word_mode" -> require(value in setOf(com.cloud123.app.core.RecognitionWords.LITERAL, com.cloud123.app.core.RecognitionWords.HARMONY)) { "未知识别词模式" }

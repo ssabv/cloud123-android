@@ -1,4 +1,5 @@
 package com.cloud123.app.ui.player
+import com.cloud123.app.ui.userMessage
 import com.cloud123.app.ui.theme.Control
 
 import com.cloud123.app.ui.theme.MiuixSymbols
@@ -189,7 +190,8 @@ private fun PlayerRuntime(
     var playerView by remember(fileIdentity) { mutableStateOf<PlayerView?>(null) }
     var assHandler by remember(fileIdentity) { mutableStateOf<AssHandler?>(null) }
     val playbackStore = remember { AppGraph.playback }
-    var record by remember(fileIdentity) { mutableStateOf(playbackStore.load(file.etag.ifEmpty { file.id })) }
+    var record by remember(fileIdentity) { mutableStateOf(PlaybackRecord(etag = file.etag.ifEmpty { file.id })) }
+    var historyLoaded by remember(fileIdentity) { mutableStateOf(false) }
     var menu by remember { mutableStateOf(PlayerMenu.NONE) }
     var quickMenu by remember { mutableStateOf(false) }
     var locked by remember { mutableStateOf(false) }
@@ -245,6 +247,12 @@ private fun PlayerRuntime(
         ui.reset()
         rippleZone = 0
         rippleText = ""
+        if (!historyLoaded) {
+            record = playbackStore.load(record.etag)
+            lastStored = record
+            disableSubtitleForFile = record.subtitlesDisabled
+            historyLoaded = true
+        }
         runCatching { MediaSourceRepository.resolve(file, parentId) }
             .onSuccess {
                 source = it
@@ -254,7 +262,7 @@ private fun PlayerRuntime(
             .onFailure {
                 if (it is CancellationException) throw it
                 ui.loading = false
-                ui.error = it.message ?: "未找到可播放直链"
+                ui.error = it.userMessage("未找到可播放直链")
             }
     }
 
@@ -275,8 +283,13 @@ private fun PlayerRuntime(
         if (next === record && record == lastStored && disableSubtitleForFile == record.subtitlesDisabled) return
         record = next.copy(fileId = file.id, name = file.name, parentId = parentId.ifEmpty { file.parentId },
             size = file.size, subtitlesDisabled = disableSubtitleForFile)
-        if (playbackStore.save(record)) lastStored = record
-        else noticeText = playbackStore.storageError.ifBlank { "播放记录未保存，原有数据已保留" }
+        if (record == lastStored) return
+        val snapshot = record
+        val saving = playbackStore.saveAsync(snapshot)
+        scope.launch {
+            if (saving.await()) lastStored = snapshot
+            else noticeText = playbackStore.storageError.ifBlank { "播放记录未保存，原有数据已保留" }
+        }
     }
 
     // ===== 播放内核 =====
@@ -330,7 +343,7 @@ private fun PlayerRuntime(
             throw cancel
         } catch (error: Exception) {
             ui.loading = false
-            ui.error = error.message ?: "播放器初始化失败"
+            ui.error = error.userMessage("播放器初始化失败")
             return@LaunchedEffect
         }
         val engine = built.player
@@ -351,7 +364,7 @@ private fun PlayerRuntime(
         } catch (error: Exception) {
             ui.loading = false
             ui.buffering = false
-            ui.error = error.message ?: "播放器初始化失败"
+            ui.error = error.userMessage("播放器初始化失败")
         } finally {
             runCatching { saveProgress(engine) }
             if (player === engine) player = null
@@ -1253,8 +1266,9 @@ private fun PlayerRuntime(
                                                 } else record.introStartSeconds,
                                                 outroSeconds = result.outroSeconds.takeIf { it > 0 } ?: record.outroSeconds,
                                             )
-                                            if (playbackStore.save(record)) {
-                                                lastStored = record
+                                            val snapshot = record
+                                            if (playbackStore.saveAsync(snapshot).await()) {
+                                                lastStored = snapshot
                                                 showNotice("${result.source}：$parts")
                                             } else {
                                                 showNotice(playbackStore.storageError.ifBlank { "播放记录未保存，原有数据已保留" })
@@ -1262,7 +1276,7 @@ private fun PlayerRuntime(
                                         }
                                     }
                                 }
-                            }.onFailure { showNotice(it.message ?: "在线片头片尾匹配失败") }
+                            }.onFailure { showNotice(it.userMessage("在线片头片尾匹配失败")) }
                         }
                     }
                 },

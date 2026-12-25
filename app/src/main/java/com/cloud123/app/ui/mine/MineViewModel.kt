@@ -1,5 +1,6 @@
 package com.cloud123.app.ui.mine
 
+import com.cloud123.app.core.AuthExpiredException
 import com.cloud123.app.ui.userMessage
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -11,7 +12,9 @@ import com.cloud123.app.data.IdentifyProfile
 import com.cloud123.app.data.ModifyPassportGate
 import com.cloud123.app.data.UserApi
 import com.cloud123.app.model.UserProfile
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 
 data class MineUiState(
     val profile: UserProfile? = null,
@@ -30,37 +33,41 @@ class MineViewModel(private val users: UserApi) : ViewModel() {
     var saving by mutableStateOf(false)
         private set
 
-    init {
-        reload()
+    private var profileRequest: Deferred<UserProfile>? = null
+
+    private fun requestProfile(expectedUid: Long? = null): Deferred<UserProfile> {
+        profileRequest?.takeIf { it.isActive }?.let { return it }
+        state = state.copy(loading = true, error = "")
+        return viewModelScope.async {
+            try {
+                val profile = users.profile()
+                require(profile.uid > 0) { "服务端未返回有效 UID" }
+                if (expectedUid != null && profile.uid != expectedUid) throw AuthExpiredException()
+                state = MineUiState(profile = profile)
+                profile
+            } catch (cancel: CancellationException) {
+                state = state.copy(loading = false)
+                throw cancel
+            } catch (error: Exception) {
+                state = state.copy(loading = false, error = error.userMessage("暂时无法刷新账号信息，请稍后重试"))
+                throw error
+            }
+        }.also { profileRequest = it }
     }
+
+    /** 身份核验始终使用在线结果。个人页和账号子页可以复用同一次请求。 */
+    internal suspend fun verifyProfile(expectedUid: Long?): UserProfile = requestProfile(expectedUid).await()
 
     fun reload() {
-        if (state.loading || saving) return
-        state = state.copy(loading = true, error = "")
-        viewModelScope.launch {
-            runCatching { users.profile() }
-                .onSuccess { state = MineUiState(profile = it, loading = false) }
-                .onFailure {
-                    state = state.copy(
-                        loading = false,
-                        error = it.userMessage("暂时无法刷新账号信息，请稍后重试"),
-                    )
-                }
-        }
+        if (!saving && !state.loading) requestProfile()
     }
 
-    /** 写操作后重拉资料；调用方已捕获异常时仍会刷新，保证页面展示最新状态。 */
     private suspend fun refreshProfile() {
-        state = state.copy(profile = users.profile(), loading = false, error = "")
+        profileRequest?.join()
+        requestProfile().await()
     }
 
-    /** 子页面直接进入时兜底拉一次资料；已有资料不重复请求。 */
-    suspend fun ensureProfile(): UserProfile {
-        state.profile?.let { return it }
-        val profile = users.profile()
-        state = MineUiState(profile = profile, loading = false)
-        return profile
-    }
+    suspend fun ensureProfile(): UserProfile = state.profile ?: requestProfile().await()
 
     suspend fun updateNickname(nickname: String) {
         saving = true

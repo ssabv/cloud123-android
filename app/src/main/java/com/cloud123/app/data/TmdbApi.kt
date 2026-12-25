@@ -16,6 +16,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
@@ -40,7 +41,11 @@ internal fun parseAlternativeTitles(root: JsonObject): List<String> {
  * TMDB v3 检索：只做「按名称/年份找条目」。
  * 整理页用它给媒体库条目补 tmdb id 与标准标题，命名口径与鸿蒙 `{名称} ({年份}) {tmdb-编号}` 一致。
  */
-class TmdbApi(private val http: OkHttpClient = defaultClient) {
+class TmdbApi(
+    http: OkHttpClient = defaultClient,
+    private val trustedBase: (String) -> String = { "" },
+) {
+    private val http = http.newBuilder().followRedirects(false).build()
     private val json = Json { ignoreUnknownKeys = true }
 
     data class Match(
@@ -261,7 +266,8 @@ class TmdbApi(private val http: OkHttpClient = defaultClient) {
             }
         }
 
-    /** 取 IMDb 编号：优先外部 ID 接口，未收录返回空串。 */    suspend fun externalImdbId(apiKey: String, id: Int, mediaType: String): String = withContext(Dispatchers.IO) {
+    /** 取 IMDb 编号：优先外部 ID 接口，未收录返回空串。 */
+    suspend fun externalImdbId(apiKey: String, id: Int, mediaType: String): String = withContext(Dispatchers.IO) {
         if (apiKey.isBlank() || id <= 0) return@withContext ""
         val root = request(apiKey, "/$mediaType/$id/external_ids")
         root["imdb_id"]?.jsonPrimitive?.contentOrNull.orEmpty()
@@ -284,7 +290,7 @@ class TmdbApi(private val http: OkHttpClient = defaultClient) {
         configure: (okhttp3.HttpUrl.Builder) -> Unit = {},
     ): JsonObject = withContext(Dispatchers.IO) {
         var lastError: IOException? = null
-        for (base in bases()) {
+        for (base in bases(trustedBase(apiKey.trim()))) {
             try {
                 val url = (base + path).toHttpUrl().newBuilder()
                     .addQueryParameter("api_key", apiKey.trim())
@@ -292,6 +298,7 @@ class TmdbApi(private val http: OkHttpClient = defaultClient) {
                     .build()
                 val request = Request.Builder().url(url).header("Accept", "application/json").build()
                 return@withContext CancellableHttp.use(http.newCall(request)) { response, job ->
+                    if (response.isRedirect) throw IOException("TMDB 替代源重定向")
                     val body = response.body?.byteStream()?.use { input -> BoundedInput.read(input, 8L * 1024 * 1024) { job.ensureActive() }.toString(Charsets.UTF_8) }.orEmpty()
                     BackupValidation.depth(body, 64)
                     if (!response.isSuccessful) {
@@ -314,20 +321,22 @@ class TmdbApi(private val http: OkHttpClient = defaultClient) {
     companion object {
         private val BASES = listOf("https://api.tmdb.org/3", "https://api.themoviedb.org/3")
 
-        /** 用户自定义替代源（整理设置里填），优先尝试，失败回官方域名。 */
-        @Volatile var customBase: String = ""
-
         fun normalizeBase(raw: String): String {
-            var value = raw.trim().trimEnd('/')
+            val value = raw.trim()
             if (value.isEmpty()) return ""
-            if (!value.startsWith("http://") && !value.startsWith("https://")) value = "https://$value"
-            if (!value.endsWith("/3")) value += "/3"
-            return value
+            val message = "请填写有效的 HTTPS 地址，不能包含账号、查询参数或片段"
+            require(value.length <= 2048 && value.none { it.isWhitespace() || it.isISOControl() || it in "@?#\\" }) { message }
+            val absolute = if ("://" in value) value else "https://$value"
+            require(absolute.startsWith("https://", ignoreCase = true) && !absolute.substringAfter("://").startsWith('/')) { message }
+            val url = requireNotNull(absolute.toHttpUrlOrNull()) { message }
+            require(url.isHttps && url.username.isEmpty() && url.password.isEmpty() && url.query == null && url.fragment == null) { message }
+            val base = url.toString().trimEnd('/')
+            return if (base.endsWith("/3")) base else "$base/3"
         }
 
-        fun bases(): List<String> {
-            val custom = normalizeBase(customBase)
-            return if (custom.isEmpty()) BASES else listOf(custom) + BASES
+        internal fun bases(confirmedBase: String): List<String> {
+            val custom = runCatching { normalizeBase(confirmedBase) }.getOrDefault("")
+            return if (custom.isEmpty()) BASES else (listOf(custom) + BASES).distinct()
         }
 
         /** TMDB 图片基址；空 path 返回空串，由 UI 显示占位块。 */

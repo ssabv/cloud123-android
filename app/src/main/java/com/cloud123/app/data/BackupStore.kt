@@ -1,5 +1,6 @@
 package com.cloud123.app.data
 
+import com.cloud123.app.core.OrganizePrefs
 import android.content.Context
 import com.cloud123.app.core.AppearanceStore
 import org.json.JSONArray
@@ -54,6 +55,10 @@ object BackupStore {
         var total = 0
         for (name in SECTIONS) {
             val all = snapshot(context, name, account).toMutableMap()
+            if (name == "cloud123_organize_prefs") {
+                // 只携带地址草稿。发送 Key 的确认仅限本机当前账号。
+                all.remove(OrganizePrefs.KEY_CONFIRMED_BASE)?.let { all[OrganizePrefs.KEY_TMDB_BASE] = it }
+            }
             if (name == "cloud123_organize_prefs" && all.containsKey("recognition_word_rules") && !all.containsKey("recognition_word_mode")) all["recognition_word_mode"] = com.cloud123.app.core.RecognitionWords.LITERAL
             if (name == "cloud123_media_library" && !all.containsKey("library_items")) all["library_items"] = "[]"
             if (all.isEmpty()) continue
@@ -197,6 +202,7 @@ object BackupStore {
         if (section.merge) current.forEach { (key, value) -> target[key] = value }
         target.putAll(section.values)
         if (section.name == "cloud123_organize_prefs") {
+            target.remove(OrganizePrefs.KEY_CONFIRMED_BASE)
             if (section.values.containsKey("recognition_word_rules") && !section.values.containsKey("recognition_word_mode")) {
                 target["recognition_word_mode"] = com.cloud123.app.core.RecognitionWords.LITERAL
             }

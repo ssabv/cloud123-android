@@ -138,6 +138,10 @@ fun MineScreen(
     var toast by remember { mutableStateOf("") }
     var appearanceOpen by remember { mutableStateOf(false) }
     if (!active) return
+
+    LaunchedEffect(vm) {
+        if (vm.state.profile == null) vm.reload()
+    }
     val state = vm.state
 
     LaunchedEffect(toast) {

@@ -134,6 +134,7 @@ private fun LoginField(
     focusRequester: FocusRequester? = null,
 ) {
     var revealed by remember { mutableStateOf(false) }
+    var phoneKeyboard by rememberSaveable { mutableStateOf('@' !in value) }
     TextField(
         value = value,
         onValueChange = onValueChange,
@@ -157,11 +158,26 @@ private fun LoginField(
                     )
                 }
             }
-        } else null,
+        } else {
+            {
+                TextButton(
+                    text = if (phoneKeyboard) "用邮箱" else "用手机",
+                    onClick = { phoneKeyboard = !phoneKeyboard },
+                    colors = ButtonDefaults.textButtonColors(color = Color.Transparent, textColor = MiuixTheme.colorScheme.primary),
+                    insideMargin = PaddingValues(horizontal = Space.sm, vertical = Space.xs),
+                    minWidth = 0.dp,
+                    minHeight = Control.touch,
+                )
+            }
+        },
         singleLine = true,
         visualTransformation = if (isPassword && !revealed) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(
-            keyboardType = if (isPassword) KeyboardType.Password else KeyboardType.Email,
+            keyboardType = when {
+                isPassword -> KeyboardType.Password
+                phoneKeyboard -> KeyboardType.Phone
+                else -> KeyboardType.Email
+            },
             imeAction = imeAction,
         ),
         keyboardActions = KeyboardActions(onNext = { onImeAction() }, onDone = { onImeAction() }),

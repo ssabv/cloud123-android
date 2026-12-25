@@ -1,9 +1,12 @@
 package com.cloud123.app.data
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withContext
 import android.content.Context
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import com.cloud123.app.core.AccountStorage
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -104,78 +107,77 @@ class PlaybackStore(context: Context) {
     private val prefs = AccountStorage.preferences(context.applicationContext, "cloud123_playback")
     private val _revision = MutableStateFlow(0L)
     val revision: StateFlow<Long> = _revision
+    // 每个账号使用独立的串行 IO 队列。退出播放器后，已提交的最后一次保存仍会完成。
+    private val io = Dispatchers.IO.limitedParallelism(1)
+    private val writer = CoroutineScope(SupervisorJob() + io)
+    private var cachedRaw: String? = null
+    private var cachedRows = emptyList<PlaybackRecord>()
     private var readFailed = false
-    private var corruptRaw: String? = null
-    var storageError: String = ""
+    @Volatile private var corruptRaw: String? = null
+    @Volatile var storageError: String = ""
         private set
 
-    @Synchronized
-    fun load(etag: String): PlaybackRecord {
-        if (etag.isEmpty()) return PlaybackRecord()
-        val all = readAll()
-        return all.firstOrNull { it.etag == etag } ?: PlaybackRecord(etag = etag)
+    suspend fun load(etag: String): PlaybackRecord = withContext(io) {
+        readAll().firstOrNull { it.etag == etag } ?: PlaybackRecord(etag = etag)
     }
 
-    @Synchronized
-    fun list(): List<PlaybackRecord> = readAll().filter { it.fileId.isNotEmpty() }
-        .sortedByDescending { it.updatedAt }
+    suspend fun list(): List<PlaybackRecord> = withContext(io) {
+        readAll().filter { it.fileId.isNotEmpty() }.sortedByDescending { it.updatedAt }
+    }
 
-    /** 返回 false 表示原历史损坏且已保留，当前修改未保存。 */
-    @Synchronized
-    fun save(record: PlaybackRecord): Boolean {
-        if (record.etag.isEmpty()) return true
+    fun saveAsync(record: PlaybackRecord): Deferred<Boolean> = writer.async {
+        if (record.etag.isEmpty()) return@async true
         val rows = readAll()
-        if (readFailed) return false
+        if (readFailed) return@async false
         val next = rows.filterNot { it.etag == record.etag }.toMutableList()
         next += record.copy(updatedAt = System.currentTimeMillis())
-        return writeAll(next.sortedByDescending { it.updatedAt }.take(MAX_ENTRIES))
+        writeAll(next.sortedByDescending { it.updatedAt }.take(MAX_ENTRIES))
     }
 
-    @Synchronized
-    fun remove(etag: String): Boolean {
+    suspend fun remove(etag: String): Boolean = withContext(io) {
         val rows = readAll()
-        if (readFailed) return false
-        return writeAll(rows.filterNot { it.etag == etag })
+        !readFailed && writeAll(rows.filterNot { it.etag == etag })
     }
 
-    @Synchronized
-    fun clear(): Boolean {
+    suspend fun clear(): Boolean = withContext(io) {
         readAll()
-        if (readFailed) return false
+        if (readFailed) return@withContext false
         val previous = try { prefs.getString(KEY, null) } catch (error: Exception) {
             storageError = "无法读取播放记录，未清除：${error.message}"
-            return false
+            return@withContext false
         }
         val removed = try { prefs.edit().remove(KEY).commit() } catch (_: Exception) { false }
         if (removed) {
+            cachedRaw = null
+            cachedRows = emptyList()
             storageError = ""
             _revision.value = _revision.value + 1L
-            return true
+            return@withContext true
         }
         val restored = restoreRaw(previous)
         storageError = "播放记录清除失败，原数据仍保留" + if (restored) "" else "；旧数据回写也未确认，请保留备份"
-        return false
+        return@withContext false
     }
 
     /** Exact corrupt JSON stays in SharedPreferences until the user copies it or explicitly clears it. */
-    @Synchronized
     fun recoveryRaw(): String? = corruptRaw
 
     /** Called only after the UI has exposed the preserved raw JSON and received explicit confirmation. */
-    @Synchronized
-    fun clearCorruptHistory(): Boolean {
-        if (!readFailed || corruptRaw == null) return false
+    suspend fun clearCorruptHistory(): Boolean = withContext(io) {
+        if (!readFailed || corruptRaw == null) return@withContext false
         val removed = try { prefs.edit().remove(KEY).commit() } catch (_: Exception) { false }
         if (!removed) {
             val restored = restoreRaw(corruptRaw)
             storageError = "清除损坏记录失败，原数据仍保留" + if (restored) "" else "；旧数据回写也未确认，请保留备份"
-            return false
+            return@withContext false
         }
         readFailed = false
         corruptRaw = null
+        cachedRaw = null
+        cachedRows = emptyList()
         storageError = ""
         _revision.value = _revision.value + 1L
-        return true
+        return@withContext true
     }
 
     private fun readAll(): List<PlaybackRecord> {
@@ -185,11 +187,17 @@ class PlaybackStore(context: Context) {
             storageError = "无法读取播放记录，禁止覆盖原数据：${error.message}"
             return emptyList()
         }
+        // 备份还原也会修改此项，按原文校验缓存，避免用旧内存记录覆盖导入内容。
+        if (raw == cachedRaw) return cachedRows
         val decoded = decodePlaybackHistory(raw)
         if (!decoded.writable) {
             readFailed = true
             corruptRaw = decoded.corruptRaw
             storageError = "播放记录 JSON 损坏；原始数据已保留。请先复制原始 JSON，或确认清除后重建。"
+        }
+        if (decoded.writable) {
+            cachedRaw = raw
+            cachedRows = decoded.records
         }
         return decoded.records
     }
@@ -219,8 +227,11 @@ class PlaybackStore(context: Context) {
             storageError = "无法读取播放记录，修改未保存：${error.message}"
             return false
         }
-        val saved = try { prefs.edit().putString(KEY, array.toString()).commit() } catch (_: Exception) { false }
+        val raw = array.toString()
+        val saved = try { prefs.edit().putString(KEY, raw).commit() } catch (_: Exception) { false }
         if (saved) {
+            cachedRaw = raw
+            cachedRows = rows
             storageError = ""
             _revision.value = _revision.value + 1L
             return true

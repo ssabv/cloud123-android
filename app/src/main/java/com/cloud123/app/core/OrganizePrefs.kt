@@ -1,5 +1,6 @@
 package com.cloud123.app.core
 
+import com.cloud123.app.data.TmdbApi
 import android.content.Context
 import com.cloud123.app.BuildConfig
 
@@ -8,7 +9,8 @@ object OrganizePrefs {
     private const val PREFS = "cloud123_organize_prefs"
     private const val KEY_API = "tmdb_api_key"
     private const val KEY_API_EXPLICIT = "tmdb_api_key_explicit"
-    private const val KEY_TMDB_BASE = "tmdb_base_url"
+    internal const val KEY_TMDB_BASE = "tmdb_base_url"
+    internal const val KEY_CONFIRMED_BASE = "tmdb_confirmed_base_url"
     private const val KEY_ROOT_ID = "library_root_id"
     private const val KEY_ROOT_NAME = "library_root_name"
     private const val KEY_ARCHIVE = "archive_mode"
@@ -74,7 +76,7 @@ object OrganizePrefs {
         // 老安装没有 explicit 标记：空值视为未配置，直接落到内置 Key；用户主动清空并保存后不再回填。
         val explicit = p.getBoolean(KEY_API_EXPLICIT, false)
         val apiKey = if (!explicit && stored.isBlank()) BuildConfig.TMDB_API_KEY else stored
-        val config = Config(
+        return Config(
             apiKey = apiKey,
             rootId = p.getString(KEY_ROOT_ID, "").orEmpty(),
             rootName = p.getString(KEY_ROOT_NAME, "").orEmpty(),
@@ -92,20 +94,34 @@ object OrganizePrefs {
             namingRules = p.getString(KEY_NAMING_RULES, null)?.let(::splitList) ?: DEFAULT_NAMING_RULES,
             customizationText = p.getString(KEY_CUSTOMIZATION, "").orEmpty(),
             categoryRules = p.getString(KEY_CATEGORY_RULES, null)?.let(::splitList) ?: DEFAULT_CATEGORY_RULES,
-            tmdbBaseUrl = p.getString(KEY_TMDB_BASE, "").orEmpty(),
+            tmdbBaseUrl = p.getString(KEY_CONFIRMED_BASE, "").orEmpty(),
         )
-        com.cloud123.app.data.TmdbApi.customBase = config.tmdbBaseUrl
-        return config
     }
 
-    fun save(context: Context, config: Config) {
-        com.cloud123.app.data.TmdbApi.customBase = config.tmdbBaseUrl
+    /** 旧版本和导入的地址仅作为草稿，不能随其它设置一起取得发送 Key 的授权。 */
+    fun tmdbBaseDraft(context: Context): String {
+        val prefs = AccountStorage.preferences(context, PREFS)
+        return prefs.getString(KEY_CONFIRMED_BASE, null) ?: (prefs.all[KEY_TMDB_BASE] as? String).orEmpty()
+    }
+
+    fun trustedTmdbBase(context: Context, apiKey: String): String {
+        val prefs = AccountStorage.preferences(context, PREFS)
+        if (apiKey.isBlank() || prefs.getString(KEY_API, null) != apiKey) return ""
+        return prefs.getString(KEY_CONFIRMED_BASE, "").orEmpty()
+    }
+
+    fun save(context: Context, config: Config, confirmSource: Boolean = false) {
         OrganizeNaming.validate(config.namingRules, config.customizationText)
         RecognitionWords.validate(config.wordRules, config.wordRuleMode)
         OrganizeCategories.validate(config.categoryRules)
         val saved = com.cloud123.app.core.AccountStorage.preferences(context, PREFS).edit()
             .putString(KEY_API, config.apiKey.trim())
-            .putString(KEY_TMDB_BASE, config.tmdbBaseUrl.trim())
+            .apply {
+                if (confirmSource) {
+                    putString(KEY_CONFIRMED_BASE, TmdbApi.normalizeBase(config.tmdbBaseUrl))
+                    remove(KEY_TMDB_BASE)
+                }
+            }
             .putBoolean(KEY_API_EXPLICIT, true)
             .putString(KEY_ROOT_ID, config.rootId)
             .putString(KEY_ROOT_NAME, config.rootName)
