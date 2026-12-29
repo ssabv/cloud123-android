@@ -6,6 +6,7 @@ import com.cloud123.app.data.SharedLinkRef
 import com.cloud123.app.data.parseSharedLinkPage
 import com.cloud123.app.data.resolveSharedDownload
 import com.cloud123.app.data.stringAny
+import com.cloud123.app.ui.player.playbackMimeTypeOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
@@ -71,6 +72,7 @@ internal class LumenPlaybackTest {
         val source = playlist.resolve(playlist.initial, false)
         assertEquals("https://example.org/media/12", source.url)
         assertEquals(1, source.episodeIndex)
+        assertEquals("video/x-matroska", playbackMimeTypeOf(source.episodes[source.episodeIndex].name))
         assertTrue(source.episodes.all { it.id.startsWith("lumen:") && it.parentId.isEmpty() && it.downloadUrl.isEmpty() })
         assertEquals("https://example.org/media/11", playlist.resolve(source.episodes.last(), false).url)
         playlist.resolve(source.episodes.last(), true)

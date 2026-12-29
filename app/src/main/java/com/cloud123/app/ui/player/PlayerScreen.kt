@@ -84,7 +84,6 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -100,7 +99,6 @@ import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import com.cloud123.app.AppGraph
-import com.cloud123.app.core.DeviceIdentity
 import com.cloud123.app.core.FileCategory
 import com.cloud123.app.core.FillMode
 import com.cloud123.app.core.PlayMode
@@ -363,7 +361,8 @@ private fun PlayerRuntime(
         try {
             assHandler = built.assHandler
             player = engine
-            val item = buildMediaItem(src, extSubtitles).buildUpon().setCustomCacheKey(file.etag.ifEmpty { file.id }).build()
+            val item = buildMediaItem(src, extSubtitles, file.name)
+                .buildUpon().setCustomCacheKey(file.etag.ifEmpty { file.id }).build()
             engine.setMediaItem(item, startMs)
             engine.prepare()
             engine.playWhenReady = true
@@ -1364,10 +1363,6 @@ private fun buildPlayer(
     onCues: (List<CueLine>) -> Unit,
     onBandwidth: (Long) -> Unit,
 ): BuiltPlayer {
-    val headers = DeviceIdentity.headers().toMutableMap().apply {
-        put("Referer", "https://www.123pan.com/")
-        put("Accept", "*/*")
-    }
     val dataSourceFactory = com.cloud123.app.data.PlaybackCache.factory(context, cacheLevel)
     // GB 档位落盘缓存；解码前堆内存缓冲独立限制，避免大缓存导致 OOM。
     val maxBufferMs = (cacheLevel.readaheadSeconds * 1000).coerceIn(30_000, 60_000)
@@ -1522,7 +1517,7 @@ private fun buildPlayer(
 }
 
 @OptIn(UnstableApi::class)
-private fun buildMediaItem(source: MediaSource, subtitles: List<PanFile>): MediaItem {
+private fun buildMediaItem(source: MediaSource, subtitles: List<PanFile>, fallbackName: String): MediaItem {
     val subtitlesConfig = subtitles.mapNotNull { subtitle ->
         val mime = subtitleMimeOf(subtitle.name) ?: return@mapNotNull null
         if (subtitle.downloadUrl.isEmpty()) return@mapNotNull null
@@ -1536,10 +1531,12 @@ private fun buildMediaItem(source: MediaSource, subtitles: List<PanFile>): Media
                 .build()
         }.getOrNull()
     }
-    return MediaItem.Builder()
+    val mediaItem = MediaItem.Builder()
         .setUri(source.url)
         .setSubtitleConfigurations(subtitlesConfig)
-        .build()
+    val name = source.episodes.getOrNull(source.episodeIndex)?.name ?: fallbackName
+    playbackMimeTypeOf(name)?.let(mediaItem::setMimeType)
+    return mediaItem.build()
 }
 
 private fun subtitleMimeOf(name: String): String? = when (name.substringAfterLast('.', "").lowercase(Locale.ROOT)) {
@@ -1875,6 +1872,8 @@ private fun adjustMarks(record: PlaybackRecord, introDelta: Int, outroDelta: Int
 private fun friendlyPlaybackError(error: PlaybackException): String {
     return when {
         error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> "播放失败：视频地址已失效，请返回重试"
+        error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ->
+            "播放失败：视频格式可能不受支持，或播放链接无效，请检查格式或链接后重试"
         error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
             error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED -> "播放失败：解码器无法播放该视频，可切换软解后重试"
         else -> "播放失败：${error.errorCodeName}"
