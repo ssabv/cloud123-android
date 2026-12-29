@@ -1,4 +1,5 @@
 package com.cloud123.app.ui.player
+import com.cloud123.app.data.lumen.LumenPlaylist
 import com.cloud123.app.ui.userMessage
 import com.cloud123.app.ui.theme.Control
 
@@ -157,10 +158,17 @@ private const val TOUCH_SLOP = 12f
  * 横滑定位、长按 2x；控制层与侧边面板分层，锁定后只留退出与解锁。
  */
 @Composable
-fun PlayerScreen(initial: PanFile, parentId: String, onClose: () -> Unit, audioOnly: Boolean = false) {
+internal fun PlayerScreen(
+    initial: PanFile,
+    parentId: String,
+    onClose: () -> Unit,
+    audioOnly: Boolean = false,
+    sharedPlaylist: LumenPlaylist? = null,
+) {
     var current by remember(initial.id) { mutableStateOf(initial) }
     PlayerRuntime(
         file = current,
+        sharedPlaylist = sharedPlaylist,
         parentId = parentId,
         audioOnly = audioOnly,
         onClose = onClose,
@@ -171,6 +179,7 @@ fun PlayerScreen(initial: PanFile, parentId: String, onClose: () -> Unit, audioO
 @OptIn(UnstableApi::class)
 @Composable
 private fun PlayerRuntime(
+    sharedPlaylist: LumenPlaylist?,
     file: PanFile,
     parentId: String,
     audioOnly: Boolean,
@@ -189,7 +198,7 @@ private fun PlayerRuntime(
     var player by remember(fileIdentity) { mutableStateOf<ExoPlayer?>(null) }
     var playerView by remember(fileIdentity) { mutableStateOf<PlayerView?>(null) }
     var assHandler by remember(fileIdentity) { mutableStateOf<AssHandler?>(null) }
-    val playbackStore = remember { AppGraph.playback }
+    val playbackStore = remember(sharedPlaylist) { if (sharedPlaylist == null) AppGraph.playback else null }
     var record by remember(fileIdentity) { mutableStateOf(PlaybackRecord(etag = file.etag.ifEmpty { file.id })) }
     var historyLoaded by remember(fileIdentity) { mutableStateOf(false) }
     var menu by remember { mutableStateOf(PlayerMenu.NONE) }
@@ -247,13 +256,16 @@ private fun PlayerRuntime(
         ui.reset()
         rippleZone = 0
         rippleText = ""
-        if (!historyLoaded) {
+        if (!historyLoaded && playbackStore != null) {
             record = playbackStore.load(record.etag)
             lastStored = record
             disableSubtitleForFile = record.subtitlesDisabled
             historyLoaded = true
         }
-        runCatching { MediaSourceRepository.resolve(file, parentId) }
+        runCatching {
+            if (sharedPlaylist != null) sharedPlaylist.resolve(file, refresh = resolveAttempt > 0)
+            else MediaSourceRepository.resolve(file, parentId)
+        }
             .onSuccess {
                 source = it
                 episodes = it.episodes.ifEmpty { listOf(file) }
@@ -262,7 +274,8 @@ private fun PlayerRuntime(
             .onFailure {
                 if (it is CancellationException) throw it
                 ui.loading = false
-                ui.error = it.userMessage("未找到可播放直链")
+                ui.error = if (sharedPlaylist != null) "获取分享播放地址失败，请重试或检查分享是否有效"
+                    else it.userMessage("未找到可播放直链")
             }
     }
 
@@ -285,7 +298,7 @@ private fun PlayerRuntime(
             size = file.size, subtitlesDisabled = disableSubtitleForFile)
         if (record == lastStored) return
         val snapshot = record
-        val saving = playbackStore.saveAsync(snapshot)
+        val saving = playbackStore?.saveAsync(snapshot) ?: return
         scope.launch {
             if (saving.await()) lastStored = snapshot
             else noticeText = playbackStore.storageError.ifBlank { "播放记录未保存，原有数据已保留" }
@@ -309,7 +322,7 @@ private fun PlayerRuntime(
                 file = file,
                 ui = ui,
                 hwdec = hwdec,
-                cacheLevel = PlayerSettings.cacheLevel,
+                cacheLevel = if (sharedPlaylist == null) PlayerSettings.cacheLevel else PlayerCacheLevel.DISABLED,
                 subtitles = extSubtitles,
                 subtitleClock = subtitleClock,
                 onEnded = {
@@ -400,6 +413,7 @@ private fun PlayerRuntime(
     // 到达阈值后预取下一集头部；退出/切集时随 Compose 协程取消，不抢占当前播放。
     LaunchedEffect(player, episodes, episodeIndex, playMode) {
         val engine = player ?: return@LaunchedEffect
+        if (sharedPlaylist != null) return@LaunchedEffect
         val percent = PlayerSettings.preloadNextPercent
         if (percent <= 0 || PlayerSettings.cacheLevel == PlayerCacheLevel.DISABLED) return@LaunchedEffect
         val nextIndex = if (playMode == PlayMode.SHUFFLE) null else nextPlaybackIndex(playMode, episodeIndex, episodes.size)
@@ -1267,7 +1281,7 @@ private fun PlayerRuntime(
                                                 outroSeconds = result.outroSeconds.takeIf { it > 0 } ?: record.outroSeconds,
                                             )
                                             val snapshot = record
-                                            if (playbackStore.saveAsync(snapshot).await()) {
+                                            if (playbackStore == null || playbackStore.saveAsync(snapshot).await()) {
                                                 lastStored = snapshot
                                                 showNotice("${result.source}：$parts")
                                             } else {

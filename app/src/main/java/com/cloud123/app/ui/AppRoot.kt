@@ -1,5 +1,6 @@
 package com.cloud123.app.ui
 
+import com.cloud123.app.data.lumen.LumenPlaylist
 import androidx.compose.runtime.derivedStateOf
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.cloud123.app.ui.files.filesViewModel
@@ -286,6 +287,7 @@ private fun MainScreen(onLogout: () -> Unit) {
             }
         }
     }
+    var sharedPlaylist by remember { mutableStateOf<LumenPlaylist?>(null) }
     var playerFile by remember { mutableStateOf<PanFile?>(null) }
     var playerParent by remember { mutableStateOf("0") }
     var playerAudio by remember { mutableStateOf(false) }
@@ -319,7 +321,8 @@ private fun MainScreen(onLogout: () -> Unit) {
             initial = file,
             parentId = playerParent,
             audioOnly = playerAudio,
-            onClose = { playerFile = null },
+            sharedPlaylist = sharedPlaylist,
+            onClose = { playerFile = null; sharedPlaylist = null },
         )
         return
     }
@@ -563,6 +566,12 @@ private fun MainScreen(onLogout: () -> Unit) {
                     active = active,
                 )
                 1 -> MediaLibraryScreen(
+                    onPlayShared = { playlist ->
+                        sharedPlaylist = playlist
+                        playerParent = ""
+                        playerAudio = false
+                        playerFile = playlist.initial
+                    },
                     bottomClearance = bottomClearance,
                     refreshKey = mediaLibraryRefresh,
                     active = page == tab,

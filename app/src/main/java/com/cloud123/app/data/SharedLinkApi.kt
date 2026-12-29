@@ -16,6 +16,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -31,13 +32,15 @@ internal fun sharedSavePendingKey(shareKey: String): String {
         .joinToString("") { "%02x".format(it) }
 }
 
-/** 分享内的文件行，只保留浏览/勾选/转存消费的字段。 */
+/** 分享内的文件行。用于获取直链的字段只在内存中使用。 */
 data class SharedLinkFile(
     val id: String,
     val name: String,
     val isFolder: Boolean,
     val size: Long,
     val etag: String,
+    val s3KeyFlag: String = "",
+    val downloadUrl: String = "",
 )
 
 data class SharedLinkPage(val files: List<SharedLinkFile>, val nextPage: Int)
@@ -80,12 +83,41 @@ internal fun parseSharedLinkPage(data: JsonObject, page: Int, limit: Int = 100):
             name = name,
             isFolder = type == 1L,
             size = size,
-            etag = item.stringAny("Etag", "etag").orEmpty(),
+            etag = item.stringAny("Etag", "etag", "ETag"),
+            s3KeyFlag = item.stringAny("S3KeyFlag", "s3KeyFlag", "s3keyFlag"),
+            downloadUrl = item.stringAny("DownloadUrl", "DownloadURL", "downloadUrl"),
         )
     }
     val next = data.stringAny("Next", "next")
     val hasMore = sharePageHasMore(next, files.size, limit)
     return SharedLinkPage(files, if (hasMore) page + 1 else 0)
+}
+
+/** 只在选中视频后解析分享直链。分享文件 ID 不能发给个人文件下载接口。 */
+internal suspend fun resolveSharedDownload(
+    ref: SharedLinkRef,
+    file: SharedLinkFile,
+    refresh: Boolean,
+    request: suspend (JsonObject) -> JsonObject?,
+): String {
+    val id = file.id.toLongOrNull()
+    require(!file.isFolder && id != null && id > 0 && file.size >= 0 && ref.shareKey.isNotBlank()) { "分享文件无效" }
+    fun usable(url: String): Boolean {
+        if (!MediaSourceRepository.isDirectMediaUrl(url)) return false
+        val parsed = url.toHttpUrlOrNull() ?: return false
+        return parsed.username.isEmpty() && parsed.password.isEmpty()
+    }
+    if (!refresh && usable(file.downloadUrl)) return file.downloadUrl
+    val result = request(buildJsonObject {
+        put("shareKey", ref.shareKey)
+        put("SharePwd", ref.sharePwd)
+        put("fileId", id)
+        put("etag", file.etag)
+        put("s3keyFlag", file.s3KeyFlag)
+        put("size", file.size)
+    })
+    return result?.stringAny("DownloadURL", "DownloadUrl", "downloadUrl")?.takeIf(::usable)
+        ?: throw ApiException("该分享未提供可播放的下载链接")
 }
 
 /**
@@ -193,6 +225,9 @@ class SharedLinkApi(private val client: OpenApiClient) {
         val data = client.get("/share/get", query) ?: throw ApiException("分享内容未返回数据")
         return parseSharedLinkPage(data, page, limit = 100)
     }
+
+    suspend fun downloadUrl(ref: SharedLinkRef, file: SharedLinkFile, refresh: Boolean = false): String =
+        resolveSharedDownload(ref, file, refresh) { body -> client.post("/share/download/info", body) }
 
     /** 目录完整读取后再显示，分页循环/重复 ID 不伪装成完整目录。 */
     suspend fun listAll(ref: SharedLinkRef, parentFileId: Long): List<SharedLinkFile> =

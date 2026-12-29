@@ -31,7 +31,7 @@ private const val SITE = "https://lumen.wg4k.com"
 private const val GUEST = "/api/app/guest"
 private val jsonType = "application/json; charset=utf-8".toMediaType()
 
-/** 单独的客户端，不附加云盘请求头，不跟随重定向，也不自动重发登录和转存。 */
+/** 单独的客户端，不附加云盘请求头，不跟随重定向，也不自动重发登录和分享请求。 */
 internal class LumenApi(http: OkHttpClient = Http.client) {
     private val client = http.newBuilder().followRedirects(false).followSslRedirects(false)
         .retryOnConnectionFailure(false).build()
@@ -48,14 +48,13 @@ internal class LumenApi(http: OkHttpClient = Http.client) {
         return LumenSession(value, false, expiry(result))
     }
 
-    suspend fun guestSession(guestBearer: String): LumenSession {
-        if (!guestBearer.startsWith("g1.") || guestBearer.any { it.code !in 33..126 }) {
-            throw LumenError("请输入光影阁签发的游客令牌")
+    suspend fun guestQuota(session: LumenSession): LumenQuota? {
+        if (!session.guest || !session.bearer.startsWith("g1.") || session.expiresAt <= System.currentTimeMillis() / 1000) {
+            throw LumenError("游客会话已失效，请使用口令登录")
         }
-        val session = LumenSession(guestBearer, true, System.currentTimeMillis() / 1000 + 7200)
         quota = null
         json(request("$GUEST/quota", session).build())
-        return session
+        return quota
     }
 
     private fun expiry(json: JsonObject): Long {
@@ -84,7 +83,7 @@ internal class LumenApi(http: OkHttpClient = Http.client) {
         return parseLumenDetail(json(request(path, session, entry.id).build()), entry)
     }
 
-    suspend fun transfer(session: LumenSession, id: String): SharedLinkRef {
+    suspend fun requestShare(session: LumenSession, id: String): SharedLinkRef {
         val request = if (session.guest) {
             request("$GUEST/transfer", session).post(body("id", id))
         } else {

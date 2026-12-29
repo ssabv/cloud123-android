@@ -46,7 +46,11 @@ import com.cloud123.app.data.lumen.LumenSession
 import com.cloud123.app.data.lumen.LumenSessionStore
 import com.cloud123.app.data.lumen.PanLumenCloud
 import com.cloud123.app.data.lumen.lumenImage
-import com.cloud123.app.model.PanFile
+import com.cloud123.app.data.SharedLinkRef
+import com.cloud123.app.data.lumen.LumenAccess
+import com.cloud123.app.data.lumen.LumenPlaylist
+import com.cloud123.app.ui.files.CloudFolderPickerSheet
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.cloud123.app.ui.components.CloudSearch
 import com.cloud123.app.ui.components.PageIconButton
 import com.cloud123.app.ui.components.PageMessage
@@ -56,12 +60,10 @@ import com.cloud123.app.ui.theme.FontSize
 import com.cloud123.app.ui.theme.MiuixSymbols
 import com.cloud123.app.ui.theme.Space
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
@@ -74,10 +76,15 @@ internal const val GUANGYING_FILTER = "lumen"
 
 internal class GuangyingState {
     val api = LumenApi()
-    val playback = LumenPlayback(PanLumenCloud(AppGraph.sharedLinks, AppGraph.files))
+    val playback = LumenPlayback(PanLumenCloud(AppGraph.sharedLinks))
     private val store = LumenSessionStore(AppGraph.appContext)
-    var session by mutableStateOf(store.load())
+    var access by mutableStateOf(store.load())
         private set
+    val session get() = (access as? LumenAccess.Ready)?.session
+    var share by mutableStateOf<SharedLinkRef?>(null)
+    var selection by mutableStateOf<LumenSelection?>(null)
+    var savePending by mutableStateOf(false)
+    var savedTo by mutableStateOf("")
     var index by mutableStateOf<LumenIndex?>(null)
     var selected by mutableStateOf<LumenEntry?>(null)
     var detail by mutableStateOf<LumenEntry?>(null)
@@ -89,12 +96,24 @@ internal class GuangyingState {
     val posters = mutableMapOf<String, String>()
     val scrapeLimit = Semaphore(3)
 
-    fun changeSession(next: LumenSession?) {
-        if (next == null) store.clear() else store.save(next)
-        session = next
-        quota = api.quota
+    fun confirmGuest() {
+        access = store.confirmGuest()
+    }
+
+    fun closeDetail() {
         selected = null
         detail = null
+        share = null
+        selection = null
+        savePending = false
+        savedTo = ""
+    }
+
+    fun changeSession(next: LumenSession?) {
+        if (next == null) store.clear() else store.savePasscodeSession(next)
+        access = if (next == null) LumenAccess.Passcode else LumenAccess.Ready(next)
+        quota = null
+        closeDetail()
         index = null
         posters.clear()
         query = ""
@@ -120,9 +139,25 @@ internal fun GuangyingScreen(
     bottomClearance: Dp,
     tmdbKey: String,
     onFilter: (String) -> Unit,
-    onPlayMedia: (PanFile, String) -> Unit,
+    onPlayShared: (LumenPlaylist) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // 在挂载海报、额度和详情请求之前拦截旧版游客会话。
+    if (state.access == LumenAccess.NeedsConsent) {
+        OverlayDialog(show = true, title = "使用光影阁游客模式？", onDismissRequest = { onFilter("all") }) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                Text(
+                    "继续后会使用本机已有的光影阁游客会话访问 lumen.wg4k.com，不会向该站发送 123 云盘登录令牌。" +
+                        "游客每天可转存 3 个链接，整部剧按 1 个链接计算。获取播放资源也可能占用额度。",
+                    modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                )
+                TextButton("同意并加载海报墙", onClick = state::confirmGuest, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.textButtonColorsPrimary())
+                TextButton("仅用口令登录", onClick = { state.changeSession(null) }, modifier = Modifier.fillMaxWidth())
+            }
+        }
+        return
+    }
     val session = state.session
     val selected = state.selected
     val grid = rememberLazyGridState()
@@ -144,6 +179,14 @@ internal fun GuangyingScreen(
         try {
             state.index = state.api.index(session, state.index)
             state.loadedAt = System.currentTimeMillis()
+            if (session.guest && state.quota == null) {
+                try {
+                    state.quota = state.api.guestQuota(session)
+                } catch (e: Exception) {
+                    // 额度读取失败不应遮挡可用的海报墙。
+                    if (e is CancellationException || (e is LumenError && e.status == 401)) throw e
+                }
+            }
         } catch (e: Exception) {
             state.error = state.failure(e, "海报墙加载失败，请检查网络后重试")
         } finally {
@@ -151,7 +194,7 @@ internal fun GuangyingScreen(
         }
     }
     if (session != null && selected != null) {
-        GuangyingDetail(state, session, selected, onPlayMedia, modifier)
+        GuangyingDetail(state, session, selected, onPlayShared, modifier)
         return
     }
     PageScaffold(
@@ -222,7 +265,6 @@ internal fun GuangyingScreen(
 @Composable
 private fun GuangyingLogin(state: GuangyingState, bottomClearance: Dp) {
     val scope = rememberCoroutineScope()
-    var guest by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     Column(
@@ -231,13 +273,12 @@ private fun GuangyingLogin(state: GuangyingState, bottomClearance: Dp) {
     ) {
         Text("登录光影阁", fontSize = FontSize.title, fontWeight = FontWeight.Bold)
         Text(
-            if (guest) "仅接受光影阁签发的游客令牌。请勿输入云盘账号、密码或登录令牌。"
-            else "使用光影阁口令加载海报墙。口令只用于登录，本机仅保存登录状态。",
+            "请使用光影阁口令登录。口令只用于本次登录，请勿输入云盘密码或登录令牌。",
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = FontSize.sub,
         )
         TextField(
             value = input, onValueChange = { if (!busy && it.length <= 4096) input = it },
-            label = if (guest) "光影阁游客令牌" else "光影阁口令", singleLine = true,
+            label = "光影阁口令", singleLine = true,
             modifier = Modifier.fillMaxWidth(), visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         )
@@ -252,7 +293,7 @@ private fun GuangyingLogin(state: GuangyingState, bottomClearance: Dp) {
                     state.error = ""
                     scope.launch {
                         try {
-                            val next = if (guest) state.api.guestSession(input.trim()) else state.api.login(input.trim())
+                            val next = state.api.login(input.trim())
                             input = ""
                             state.changeSession(next)
                         } catch (e: Exception) {
@@ -261,11 +302,6 @@ private fun GuangyingLogin(state: GuangyingState, bottomClearance: Dp) {
                     }
                 }
             },
-        )
-        TextButton(
-            if (guest) "使用光影阁口令" else "已有光影阁游客令牌",
-            enabled = !busy, modifier = Modifier.fillMaxWidth(),
-            onClick = { guest = !guest; input = ""; state.error = "" },
         )
     }
 }
@@ -302,15 +338,14 @@ private fun GuangyingDetail(
     state: GuangyingState,
     session: LumenSession,
     entry: LumenEntry,
-    onPlayMedia: (PanFile, String) -> Unit,
+    onPlayShared: (LumenPlaylist) -> Unit,
     modifier: Modifier,
 ) {
     val detail = state.detail ?: entry
-    var selection by remember(entry.id) { mutableStateOf<LumenSelection?>(null) }
+    var destinationOpen by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
-    var pending by remember { mutableStateOf(false) }
     var detailError by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     LaunchedEffect(entry.id, session) {
@@ -322,74 +357,92 @@ private fun GuangyingDetail(
         }
     }
 
+    // 同一详情内播放、选集和整目录转存复用一次资源请求，离开详情后释放。
+    suspend fun share(): SharedLinkRef = state.share ?: state.api.requestShare(session, entry.id).also {
+        state.share = it
+        state.quota = state.api.quota
+    }
+
     fun play(file: LibraryFile? = null) {
-        if (progress.isNotEmpty() || pending) return
-        progress = "正在读取播放列表…"
+        if (progress.isNotEmpty()) return
+        progress = "读取中…"
         error = ""
         picking = false
         scope.launch {
             try {
-                val options = selection ?: run {
-                    val ref = state.api.transfer(session, entry.id)
-                    state.quota = state.api.quota
-                    state.playback.prepare(entry, ref).also { selection = it }
-                }
+                val options = state.selection ?: state.playback.prepare(entry, share()).also { state.selection = it }
                 val target = file ?: options.videos.singleOrNull()
                 if (target == null) {
                     picking = true
-                    return@launch
+                } else {
+                    ensureActive()
+                    onPlayShared(state.playback.playlist(options, target))
                 }
-                progress = "正在转存并核对文件…"
-                val saved = state.playback.saveForPlayback(options, target)
-                ensureActive()
-                onPlayMedia(saved, saved.parentId)
-            } catch (e: SaveResultPending) {
-                pending = true
-                error = "上次转存结果尚未确认。请先检查云盘中的「光影阁」目录，避免重复转存。"
             } catch (e: Exception) {
-                error = state.failure(e, "无法播放，请检查资源状态和云盘空间后重试")
+                error = state.failure(e, "无法读取分享，请检查资源状态后重试")
             } finally {
                 progress = ""
             }
         }
     }
 
-    val close = {
-        if (progress.isEmpty()) {
-            state.selected = null
-            state.detail = null
+    fun saveAll(destination: String, name: String) {
+        if (progress.isNotEmpty() || state.savePending || state.savedTo.isNotEmpty()) return
+        destinationOpen = false
+        progress = "转存中…"
+        error = ""
+        scope.launch {
+            try {
+                state.playback.saveAll(share(), destination)
+                state.savedTo = name.ifBlank { "我的云盘" }
+            } catch (e: SaveResultPending) {
+                state.savePending = true
+            } catch (e: Exception) {
+                error = state.failure(e, "未能完成转存，请检查分享和目标目录")
+            } finally {
+                progress = ""
+            }
         }
     }
-    BackHandler(enabled = !picking, onBack = close)
+
+    val close = { if (progress.isEmpty()) state.closeDetail() }
+    BackHandler(enabled = !picking && !destinationOpen, onBack = close)
     val item = detail.item
     val poster = lumenImage(item.posterPath, "w500")
-    val multiple = selection?.let { it.videos.size > 1 } ?: (detail.fileCount > 1 || item.mediaType == "tv")
+    val multiple = state.selection?.let { it.videos.size > 1 } ?: (detail.fileCount > 1 || item.mediaType == "tv")
     Box(modifier.fillMaxSize().background(MiuixTheme.colorScheme.background)) {
         MediaDetailContent(
             item = item, image = lumenImage(item.backdropPath, "w1280").ifBlank { poster }, poster = poster,
             continuation = null, recordFor = { null }, onBack = close,
             onOpenFolder = null, onRematch = null, onPlay = { play() },
-            playEnabled = progress.isBlank() && !pending,
-            playLabel = progress.ifBlank { if (multiple) "选集播放" else "转存并播放" },
+            playEnabled = progress.isEmpty(),
+            playLabel = if (multiple) "选集播放" else "直接播放",
+            onSaveShare = { destinationOpen = true },
+            saveEnabled = progress.isEmpty() && !state.savePending && state.savedTo.isEmpty(),
             additionalInfo = {
                 Column(Modifier.padding(top = Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    if (progress.isNotEmpty()) Text(progress, fontSize = FontSize.sub)
                     if (error.isNotBlank()) PageMessage(error)
-                    if (pending) {
-                        TextButton("已核对目录，允许重试", onClick = {
-                            val ref = selection?.ref ?: return@TextButton
+                    if (state.savedTo.isNotEmpty()) Text("已转存到「${state.savedTo}」", fontSize = FontSize.sub)
+                    if (state.savePending) {
+                        PageMessage("上次转存结果尚未确认，请核对云盘目录，避免重复转存。仍可直接播放。")
+                        TextButton("已核对目录，允许重试", enabled = progress.isEmpty(), onClick = {
+                            val ref = state.share ?: return@TextButton
+                            progress = "正在核对…"
                             scope.launch {
                                 try {
-                                    withContext(Dispatchers.IO) { AppGraph.sharedLinks.clearSavePending(ref.shareKey) }
-                                    pending = false
+                                    state.playback.clearPending(ref)
+                                    state.savePending = false
                                     error = ""
                                 } catch (cancel: CancellationException) { throw cancel }
                                 catch (_: Exception) { error = "未能解除转存保护，请稍后再试" }
+                                finally { progress = "" }
                             }
                         })
                     }
                     if (detailError.isNotBlank()) PageMessage(detailError)
-                    val note = if (session.guest) "点击播放会申请游客额度，同部当天只计一次。" else ""
-                    Text(note + "仅将所选视频转存到「我的云盘 / 光影阁」后播放。",
+                    Text("播放直接读取分享视频，不会自动转存。" +
+                        if (session.guest) "游客每天可转存 3 个链接，整部剧按 1 个链接计算，获取播放资源也可能占用额度。" else "",
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = FontSize.caption)
                     if (detail.specs.isNotBlank()) Text(detail.specs, fontSize = FontSize.sub)
                     if (detail.credits.isNotBlank()) Text(detail.credits, fontSize = FontSize.sub)
@@ -397,13 +450,25 @@ private fun GuangyingDetail(
             },
         )
         if (picking) {
-            val options = selection ?: return@Box
+            val options = state.selection ?: return@Box
             AppSheet(onDismiss = { picking = false }) {
-                Text("选择要转存并播放的视频", fontSize = FontSize.title, fontWeight = FontWeight.Bold)
+                Text("选择要播放的视频", fontSize = FontSize.title, fontWeight = FontWeight.Bold)
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
                     items(options.videos, key = { it.id }) { file -> EpisodeRow(file, null) { play(file) } }
                 }
             }
+        }
+        if (destinationOpen) {
+            CloudFolderPickerSheet(
+                title = "选择转存目录",
+                confirmText = "全部转存到这里",
+                onDismiss = { destinationOpen = false },
+                onPick = ::saveAll,
+                header = {
+                    Text("将「${item.title}」分享中的全部目录和文件转存到所选位置，含字幕和其他附件。",
+                        fontSize = FontSize.caption)
+                },
+            )
         }
     }
 }

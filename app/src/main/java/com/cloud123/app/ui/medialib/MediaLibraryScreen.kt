@@ -1,5 +1,6 @@
 package com.cloud123.app.ui.medialib
 
+import com.cloud123.app.data.lumen.LumenPlaylist
 import com.cloud123.app.ui.displayMessage
 import com.cloud123.app.ui.userMessage
 import com.cloud123.app.ui.components.PageMessage
@@ -140,7 +141,8 @@ internal class MediaLibraryTabs : ViewModel() {
  * 首屏显示观看记录与最近添加的三列海报；点海报进详情，可直接续播或打开云盘目录。
  */
 @Composable
-fun MediaLibraryScreen(
+internal fun MediaLibraryScreen(
+    onPlayShared: (LumenPlaylist) -> Unit,
     bottomClearance: androidx.compose.ui.unit.Dp,
     onPlayMedia: (PanFile, String) -> Unit,
     onOpenFolder: (PanFile) -> Unit,
@@ -295,7 +297,7 @@ fun MediaLibraryScreen(
             bottomClearance = bottomClearance,
             tmdbKey = prefs.apiKey,
             onFilter = { filter = it },
-            onPlayMedia = onPlayMedia,
+            onPlayShared = onPlayShared,
             modifier = modifier,
         )
         return
@@ -1330,6 +1332,8 @@ internal fun MediaDetailContent(
     poster: String = TmdbApi.posterUrl(item.posterPath, "w342"),
     playLabel: String = if (continuation != null) "继续播放" else "播放",
     playEnabled: Boolean = true,
+    onSaveShare: (() -> Unit)? = null,
+    saveEnabled: Boolean = true,
     additionalInfo: @Composable () -> Unit = {},
 ) {
     var overviewExpanded by remember(item.key) { mutableStateOf(false) }
@@ -1505,6 +1509,14 @@ internal fun MediaDetailContent(
                             color = MiuixTheme.colorScheme.onPrimary,
                         )
                     }
+                    if (onSaveShare != null) TextButton(
+                        text = "转存整个目录",
+                        enabled = saveEnabled,
+                        onClick = onSaveShare,
+                        modifier = Modifier.weight(1f).height(46.dp),
+                        insideMargin = PaddingValues(horizontal = 4.dp),
+                        minWidth = 0.dp,
+                    )
                     if (onOpenFolder != null) Button(
                         onClick = onOpenFolder,
                         modifier = Modifier.weight(1f).height(46.dp),

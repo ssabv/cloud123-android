@@ -90,16 +90,18 @@ internal class LumenApiTest {
         assertEquals("简介", detail.item.overview)
         assertEquals("示例剧", detail.item.title)
         assertEquals(0, transfers)
-        val fullRef = api.transfer(full, episode.id)
+        val fullRef = api.requestShare(full, episode.id)
         assertEquals("Example-Ab1", fullRef.shareKey)
         assertEquals("demo", fullRef.sharePwd)
-        val guest = api.guestSession("g1.example")
+        val access = lumenAccess(guest = true, confirmed = true, expiresAt = Long.MAX_VALUE) { "g1.example" }
+        val guest = (access as LumenAccess.Ready).session
+        assertEquals(7, api.guestQuota(guest)?.poolRemaining)
         assertEquals(2, api.quota?.remaining)
         val guestIndex = api.index(guest, index)
         assertTrue(guestIndex.guest)
         api.detail(guest, guestIndex.entries.single())
         assertEquals(1, transfers)
-        assertEquals(fullRef, api.transfer(guest, episode.id))
+        assertEquals(fullRef, api.requestShare(guest, episode.id))
         assertEquals(1, api.quota?.remaining)
         assertEquals(2, transfers)
     }
@@ -110,7 +112,7 @@ internal class LumenApiTest {
             attempts++
             429 to """{"ok":false,"code":"QUOTA_EXCEEDED","error":"secret from upstream","quota":{"remaining":0}}"""
         }
-        val failure = runCatching { api.transfer(LumenSession("demo", true, 0), "id") }.exceptionOrNull()
+        val failure = runCatching { api.requestShare(LumenSession("demo", true, 0), "id") }.exceptionOrNull()
         assertTrue(failure is LumenError && failure.message!!.contains("额度"))
         assertFalse(failure!!.message!!.contains("secret"))
         assertEquals(0, api.quota?.remaining)
@@ -119,7 +121,21 @@ internal class LumenApiTest {
 
     @Test fun invalidGuestCredentialNeverLeavesDevice() = runBlocking {
         val api = api { error("不应发起网络请求") }
-        assertTrue(runCatching { api.guestSession("invalid") }.exceptionOrNull() is LumenError)
+        val expired = LumenSession("g1.example", true, 0)
+        assertTrue(runCatching { api.guestQuota(expired) }.exceptionOrNull() is LumenError)
+        val invalid = lumenAccess(guest = true, confirmed = true, expiresAt = Long.MAX_VALUE) { "invalid" }
+        assertSame(LumenAccess.Passcode, invalid)
+    }
+
+    @Test fun consentGatesOnlyUnexpiredGuestSessionsAndDoesNotReadThemEarly() {
+        assertSame(LumenAccess.NeedsConsent, lumenAccess(true, false, Long.MAX_VALUE) { error("未确认时不读取") })
+        assertSame(LumenAccess.Passcode, lumenAccess(true, true, 0) { error("不读取已过期的会话") })
+        assertSame(LumenAccess.Passcode, lumenAccess(true, true, Long.MAX_VALUE) { null })
+        val passcode = lumenAccess(false, false, Long.MAX_VALUE) { "sample" } as LumenAccess.Ready
+        assertFalse(passcode.session.guest)
+        val guest = lumenAccess(true, true, Long.MAX_VALUE) { "g1.example" } as LumenAccess.Ready
+        assertTrue(guest.session.guest)
+        assertEquals(Long.MAX_VALUE, guest.session.expiresAt)
     }
 
     @Test fun unauthorizedReadIsReportedWithoutRetryingOrLeakingResponse() = runBlocking {
