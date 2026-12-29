@@ -5,16 +5,14 @@ import com.cloud123.app.core.AppConfig
 import com.cloud123.app.core.Http
 import com.cloud123.app.data.remote.OpenApiClient
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.Request
 import java.net.URLDecoder
@@ -22,7 +20,9 @@ import java.net.URLEncoder
 import java.util.Locale
 
 /** 他人分享引用：shareKey 原样透传，提取码可空。 */
-data class SharedLinkRef(val shareKey: String, val sharePwd: String)
+data class SharedLinkRef(val shareKey: String, val sharePwd: String) {
+    override fun toString(): String = "SharedLinkRef(已隐藏)"
+}
 
 internal fun sharedSavePendingKey(shareKey: String): String {
     require(shareKey.isNotBlank() && shareKey.length <= 1024) { "分享标识无效" }
@@ -31,14 +31,19 @@ internal fun sharedSavePendingKey(shareKey: String): String {
         .joinToString("") { "%02x".format(it) }
 }
 
-/** 分享内的文件行，只保留浏览/勾选/转存消费的字段。 */
+/** 分享内的文件行。用于获取直链的字段只在内存中使用。 */
 data class SharedLinkFile(
     val id: String,
     val name: String,
     val isFolder: Boolean,
     val size: Long,
     val etag: String,
-)
+    val s3KeyFlag: String = "",
+    val downloadUrl: String = "",
+    val parentId: Long? = null,
+) {
+    override fun toString(): String = "SharedLinkFile(id=$id, isFolder=$isFolder, size=$size)"
+}
 
 data class SharedLinkPage(val files: List<SharedLinkFile>, val nextPage: Int)
 
@@ -62,12 +67,12 @@ data class SharedLinkInfo(
 )
 
 /** Parse a share page strictly; malformed rows must not disappear as a successful empty page. */
-internal fun parseSharedLinkPage(data: JsonObject, page: Int, limit: Int = 100): SharedLinkPage {
+internal fun parseSharedLinkPage(data: JsonObject, page: Int, limit: Int = 100, parentId: Long? = null): SharedLinkPage {
     require(page in 1..1000) { "分享分页参数无效" }
     val rows = sharePageRows(data, limit, "分享内容")
     val files = rows.map { element ->
         val item = element as? JsonObject ?: throw ApiException("分享内容包含无效条目，不能认为读取完成")
-        val id = item.stringAny("FileId", "fileId")
+        val id = item.stringAny("FileId", "FileID", "fileId")
         require(id.toLongOrNull()?.let { it > 0 } == true) { "分享文件 ID 无效" }
         val name = item.stringAny("FileName", "fileName").orEmpty()
         require(name.isNotBlank()) { "分享文件名称缺失，不能认为读取完成" }
@@ -80,12 +85,38 @@ internal fun parseSharedLinkPage(data: JsonObject, page: Int, limit: Int = 100):
             name = name,
             isFolder = type == 1L,
             size = size,
-            etag = item.stringAny("Etag", "etag").orEmpty(),
+            etag = item.stringAny("Etag", "etag", "ETag"),
+            s3KeyFlag = item.stringAny("S3KeyFlag", "S3keyFlag", "s3KeyFlag", "s3keyFlag"),
+            downloadUrl = item.sharedDownloadUrls().firstOrNull().orEmpty(),
+            parentId = parentId,
         )
     }
     val next = data.stringAny("Next", "next")
     val hasMore = sharePageHasMore(next, files.size, limit)
     return SharedLinkPage(files, if (hasMore) page + 1 else 0)
+}
+
+/** 分享页 v2 单文件下载使用 FileID、S3keyFlag 等字段，返回 downloadPath 和调度节点。 */
+internal suspend fun resolveSharedDownloads(
+    ref: SharedLinkRef,
+    file: SharedLinkFile,
+    refresh: Boolean,
+    request: suspend (JsonObject) -> JsonObject?,
+): List<SharedAddress> {
+    val id = file.id.toLongOrNull()
+    require(!file.isFolder && id != null && id > 0 && file.size >= 0 && ref.shareKey.isNotBlank()) { "分享文件无效" }
+    if (!refresh) sharedDownloadAddress(file.downloadUrl)?.let { return listOf(it) }
+    val result = request(buildJsonObject {
+        put("ShareKey", ref.shareKey)
+        if (ref.sharePwd.isNotEmpty()) put("SharePwd", ref.sharePwd)
+        put("FileID", id)
+        put("Etag", file.etag)
+        put("S3keyFlag", file.s3KeyFlag)
+        put("Size", file.size)
+    })
+    return result?.sharedAddresses().orEmpty().ifEmpty {
+        throw SharedVideoError("分享下载接口未返回有效直链或调度节点")
+    }
 }
 
 /**
@@ -126,7 +157,7 @@ class SharedLinkApi(private val client: OpenApiClient) {
         }
     }
 
-    /** Only call after the user has checked the destination for an uncertain previous save. */
+    /** 仅在明确终态或用户已核对目标目录时解除保护。 */
     fun clearSavePending(
         shareKey: String, account: String = com.cloud123.app.core.AccountStorage.namespace,
     ): Boolean {
@@ -159,15 +190,15 @@ class SharedLinkApi(private val client: OpenApiClient) {
         }
     }
 
-    private fun releaseDefiniteSaveFailure(shareKey: String, account: String) {
+    private fun releaseSaveReservation(shareKey: String, account: String) {
         try { clearSavePending(shareKey, account) }
         catch (error: Exception) { throw SaveResultPending("未知", error) }
     }
 
-    suspend fun info(ref: SharedLinkRef): SharedLinkInfo {
+    suspend fun info(ref: SharedLinkRef): SharedLinkInfo = sharedQuery {
         val data = client.get("/share/info", mapOf("shareKey" to ref.shareKey))
             ?: throw ApiException("分享不存在或已失效")
-        return SharedLinkInfo(
+        SharedLinkInfo(
             shareName = data.stringAny("ShareName", "shareName"),
             sharerName = data.stringAny("UserNickName", "userNickName"),
             sharerAvatar = data.stringAny("HeadImage", "headImage"),
@@ -191,12 +222,21 @@ class SharedLinkApi(private val client: OpenApiClient) {
         )
         if (ref.sharePwd.isNotEmpty()) query["SharePwd"] = ref.sharePwd
         val data = client.get("/share/get", query) ?: throw ApiException("分享内容未返回数据")
-        return parseSharedLinkPage(data, page, limit = 100)
+        return parseSharedLinkPage(data, page, limit = 100, parentId = parentFileId)
     }
+
+    private val videoResolver by lazy { SharedVideoResolver() }
+
+    internal suspend fun video(ref: SharedLinkRef, file: SharedLinkFile, refresh: Boolean): SharedVideo =
+        verifiedSharedVideo(
+            ref, file, refresh, videoResolver::resolve,
+            playInfo = { query -> client.get("/v2/video/play/info", query) },
+            request = { body -> client.post("/v2/share/download/info", body) },
+        )
 
     /** 目录完整读取后再显示，分页循环/重复 ID 不伪装成完整目录。 */
     suspend fun listAll(ref: SharedLinkRef, parentFileId: Long): List<SharedLinkFile> =
-        collectPages { page -> listPage(ref, parentFileId, page) }
+        sharedQuery { collectPages { page -> listPage(ref, parentFileId, page) } }
 
     companion object {
         private val SAVE_PENDING_LOCK = Any()
@@ -234,6 +274,10 @@ class SharedLinkApi(private val client: OpenApiClient) {
         )
         if (ref.sharePwd.isNotEmpty()) params["share_pwd"] = ref.sharePwd
         val data = client.get("/search/link", params) ?: throw ApiException("搜索失败，请稍后重试")
+        return searchPage(data)
+    }
+
+    private fun searchPage(data: JsonObject): Pair<List<SharedLinkFile>, String> {
         val batch = data["InfoList"] as? JsonArray ?: JsonArray(emptyList())
         val files = batch.mapNotNull { element ->
             val item = element as? JsonObject ?: return@mapNotNull null
@@ -247,6 +291,8 @@ class SharedLinkApi(private val client: OpenApiClient) {
                 isFolder = item.longAny("Type", "type") == 1L,
                 size = item.longAny("Size", "size"),
                 etag = item.stringAny("Etag", "etag").orEmpty(),
+                parentId = item.stringAny("ParentFileId", "parentFileId", "parent_file_id")
+                    .toLongOrNull()?.takeIf { it >= 0 },
             )
         }
         return files to data.stringAny("Next", "next").ifEmpty { "-1" }
@@ -277,25 +323,10 @@ class SharedLinkApi(private val client: OpenApiClient) {
                 throw ApiException(payload.stringAny("message").ifEmpty { "搜索失败，请稍后重试" })
             }
             val data = payload["data"] as? JsonObject ?: throw ApiException("搜索失败，请稍后重试")
-            val batch = data["InfoList"] as? JsonArray ?: JsonArray(emptyList())
-            val files = batch.mapNotNull { element ->
-                val item = element as? JsonObject ?: return@mapNotNull null
-                val id = item.stringAny("FileId", "fileId")
-                require(id.toLongOrNull()?.let { it > 0 } == true) { "分享文件 ID 无效" }
-                val name = item.stringAny("FileName", "fileName").orEmpty()
-                if (name.isEmpty()) return@mapNotNull null
-                SharedLinkFile(
-                    id = id,
-                    name = name,
-                    isFolder = item.longAny("Type", "type") == 1L,
-                    size = item.longAny("Size", "size"),
-                    etag = item.stringAny("Etag", "etag").orEmpty(),
-                )
-            }
-            files to data.stringAny("Next", "next").ifEmpty { "-1" }
+            searchPage(data)
         }
 
-    suspend fun searchAll(ref: SharedLinkRef, keyword: String): List<SharedLinkFile> {
+    suspend fun searchAll(ref: SharedLinkRef, keyword: String): List<SharedLinkFile> = sharedQuery {
         val all = mutableListOf<SharedLinkFile>()
         val cursors = mutableSetOf<String>()
         val ids = mutableSetOf<String>()
@@ -308,7 +339,7 @@ class SharedLinkApi(private val client: OpenApiClient) {
                 all += file
                 require(all.size <= 20_000) { "搜索结果超过20000项，请缩小关键词范围" }
             }
-            if (next.isBlank() || next == "-1") return all
+            if (next.isBlank() || next == "-1") return@sharedQuery all
             require(batch.isNotEmpty()) { "分享搜索分页为空但仍有下一页" }
             cursor = next
         }
@@ -319,11 +350,12 @@ class SharedLinkApi(private val client: OpenApiClient) {
      * 规整用户跨目录/搜索勾选：父目录被选中时，递归发现并剔除其已选子项，
      * 避免父目录和子文件在一次保存请求中重复提交。目录读取不完整时整个操作停止。
      */
-    suspend fun normalizeSelection(ref: SharedLinkRef, items: List<SharedLinkFile>): List<SharedLinkFile> =
+    suspend fun normalizeSelection(ref: SharedLinkRef, items: List<SharedLinkFile>): List<SharedLinkFile> = sharedQuery {
         normalizeSharedSelection(items) { folderId ->
             val id = folderId.toLongOrNull() ?: throw ApiException("分享文件夹 ID 无效")
             listAll(ref, id)
         }
+    }
 
     /** 转存到我的云盘目录：返回 taskID，mode=4 表示同步完成无需轮询。 */
     suspend fun save(
@@ -331,7 +363,7 @@ class SharedLinkApi(private val client: OpenApiClient) {
         items: List<SharedLinkFile>,
         targetFolderId: Long,
         account: String = com.cloud123.app.core.AccountStorage.namespace,
-    ): String {
+    ): String = withContext(Dispatchers.IO) {
         require(items.isNotEmpty()) { "请先选择要转存的内容" }
         require(items.size <= MAX_SHARED_SAVE_ITEMS) { "单次最多转存 $MAX_SHARED_SAVE_ITEMS 项，请分批选择" }
         require(targetFolderId >= 0 && items.all { it.id.toLongOrNull()?.let { id -> id > 0 } == true && it.size >= 0 }) { "转存文件或目标目录信息无效" }
@@ -354,51 +386,48 @@ class SharedLinkApi(private val client: OpenApiClient) {
             put("current_level", 0)
             put("event", "transfer")
         }
+        ensureActive()
+        check(account == com.cloud123.app.core.AccountStorage.namespace) { "账号已切换，请重新打开分享" }
         reserveSavePending(ref.shareKey, account)
         val data = try {
-            client.post("/restful/goapi/v1/file/copy/save", body)
-                ?: throw SaveResultPending("未知", ApiException("转存请求未返回受理结果"))
+            withTimeoutOrNull(30_000) {
+                client.post("/restful/goapi/v1/file/copy/save", body)
+                    ?: throw SaveResultPending("未知", ApiException("转存请求未返回受理结果"))
+            } ?: throw SaveResultPending("未知", ShareQueryTimeout())
         } catch (cancel: kotlinx.coroutines.CancellationException) {
             throw cancel
         } catch (pending: SaveResultPending) {
             throw pending
         } catch (expired: com.cloud123.app.core.AuthExpiredException) {
-            releaseDefiniteSaveFailure(ref.shareKey, account)
+            releaseSaveReservation(ref.shareKey, account)
             throw expired
         } catch (error: ApiException) {
             if (sharedSaveRequestOutcomeUnknown(error)) throw SaveResultPending("未知", error)
-            releaseDefiniteSaveFailure(ref.shareKey, account)
+            releaseSaveReservation(ref.shareKey, account)
             throw error
         } catch (error: Exception) {
             // 写请求的网络异常无法证明服务端未受理；调用方必须禁止盲目重发。
             throw SaveResultPending("未知", error)
         }
-        if (data.longAny("mode") == 4L) {
-            releaseDefiniteSaveFailure(ref.shareKey, account)
-            return ""
-        }
-        val taskId = data.stringAny("taskID", "taskId").orEmpty()
-        if (taskId.isEmpty()) throw SaveResultPending("未知", ApiException("转存请求已返回但缺少 taskID"))
-        return taskId
+        val taskId = sharedSaveTaskId(data)
+        if (taskId.isEmpty()) releaseSaveReservation(ref.shareKey, account)
+        taskId
     }
 
     /** 只在明确完成时返回；已受理但网络失败/超时不能伪报转存成功。 */
-    suspend fun awaitSave(taskId: String) {
-        if (taskId.isEmpty()) return
-        repeat(30) {
-            delay(500)
-            val task = try {
-                client.get("/restful/goapi/v1/file/copy/save/get", mapOf("taskID" to taskId))
-                    ?: throw ApiException("转存进度未返回数据")
-            } catch (error: kotlinx.coroutines.CancellationException) { throw error }
-            catch (error: com.cloud123.app.core.AuthExpiredException) { throw SaveResultPending(taskId, error) }
-            catch (error: Exception) { throw SaveResultPending(taskId, error) }
-            when (task.longAny("status")) {
-                4L -> return
-                6L -> throw ApiException(task.stringAny("reason").ifEmpty { "转存失败" })
-            }
+    suspend fun awaitSave(
+        taskId: String,
+        ref: SharedLinkRef,
+        account: String = com.cloud123.app.core.AccountStorage.namespace,
+    ) = withContext(Dispatchers.IO) {
+        if (taskId.isEmpty()) return@withContext
+        try {
+            pollSharedSave(taskId, get = client::get)
+        } catch (failure: ApiException) {
+            releaseSaveReservation(ref.shareKey, account)
+            throw failure
         }
-        throw SaveResultPending(taskId)
+        releaseSaveReservation(ref.shareKey, account)
     }
 }
 
@@ -408,6 +437,11 @@ internal suspend fun normalizeSharedSelection(
     children: suspend (folderId: String) -> List<SharedLinkFile>,
 ): List<SharedLinkFile> {
     val selected = items.distinctBy { it.id }
+    // 同一目录的兄弟项不可能互相包含，转存整个文件夹不需要提前枚举每一集。
+    val parent = selected.firstOrNull()?.parentId
+    if (selected.size <= 1 || selected.none { it.isFolder } ||
+        (parent != null && selected.all { it.parentId == parent })
+    ) return selected
     val visitedFolders = mutableSetOf<String>()
     val coveredIds = mutableSetOf<String>()
     val queue = java.util.ArrayDeque<Pair<String, Int>>()
@@ -434,7 +468,7 @@ internal suspend fun normalizeSharedSelection(
 }
 
 /** 已受理任务可能仍在服务端执行；UI 应提示检查目标目录，避免建议盲目重复转存。 */
-class SaveResultPending(val taskId: String, cause: Throwable? = null) : Exception("转存已受理，但结果尚未确认，请检查目标目录后再决定是否重试（任务 $taskId）", cause)
+class SaveResultPending(val taskId: String, cause: Throwable? = null) : Exception("转存结果尚未确认，请检查目标目录后再决定是否重试", cause)
 
 internal fun isDefinitiveShareLinkFailure(error: Throwable): Boolean =
     error is ApiException && error.code != 408 && error.code != 429 && (

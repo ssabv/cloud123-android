@@ -1,5 +1,7 @@
 package com.cloud123.app.ui.medialib
 
+import com.cloud123.app.data.SharedLinkRef
+import com.cloud123.app.data.lumen.LumenPlaylist
 import com.cloud123.app.ui.displayMessage
 import com.cloud123.app.ui.userMessage
 import com.cloud123.app.ui.components.PageMessage
@@ -35,8 +37,12 @@ import com.cloud123.app.ui.components.PageScaffold
 import android.icu.text.Transliterator
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -91,6 +97,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.imageLoader
+import coil.request.CachePolicy
+import coil.request.ImageRequest
 import com.cloud123.app.AppGraph
 import com.cloud123.app.core.OrganizePrefs
 import com.cloud123.app.data.LibraryFile
@@ -125,12 +134,20 @@ internal fun librarySetupMessage(config: OrganizePrefs.Config): String = when {
 
 internal data class ContinueItem(val item: LibraryItem, val record: PlaybackRecord)
 
+/** 播放器会移除主页组合，标签和索引随当前账号的 ViewModelStore 保留。 */
+internal class MediaLibraryTabs : ViewModel() {
+    val filter = mutableStateOf("all")
+    val guangying = lazy { GuangyingState() }
+}
+
 /**
  * 媒体库：把整理页的 TMDB 匹配结果变成独立海报墙。
  * 首屏显示观看记录与最近添加的三列海报；点海报进详情，可直接续播或打开云盘目录。
  */
 @Composable
-fun MediaLibraryScreen(
+internal fun MediaLibraryScreen(
+    onPlayShared: (LumenPlaylist) -> Unit,
+    onOpenSharedLink: (SharedLinkRef) -> Unit,
     bottomClearance: androidx.compose.ui.unit.Dp,
     onPlayMedia: (PanFile, String) -> Unit,
     onOpenFolder: (PanFile) -> Unit,
@@ -162,7 +179,10 @@ fun MediaLibraryScreen(
     } else null
     var query by remember { mutableStateOf("") }
     var searchMode by remember { mutableStateOf(false) }
-    var filter by remember { mutableStateOf("all") }
+    val tabs = viewModel<MediaLibraryTabs>()
+    var filter by tabs.filter
+    val guangying = filter == GUANGYING_FILTER
+    val guangyingState by tabs.guangying
     var ratingFirst by remember { mutableStateOf(false) }
     var ratingAscending by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<LibraryItem?>(null) }
@@ -235,8 +255,8 @@ fun MediaLibraryScreen(
     }
 
     // 通知和首次自动扫描属于可见 UI 行为，并等待对应的本地索引读取完成。
-    LaunchedEffect(active, loadVersion, loadedFinishedAt, scanState.finishedAt, lastHandledScan, clearing) {
-        if (!active || clearing || !hasLoaded || loadedFinishedAt != scanState.finishedAt) return@LaunchedEffect
+    LaunchedEffect(active, guangying, loadVersion, loadedFinishedAt, scanState.finishedAt, lastHandledScan, clearing) {
+        if (!active || guangying || clearing || !hasLoaded || loadedFinishedAt != scanState.finishedAt) return@LaunchedEffect
         val finishedAt = scanState.finishedAt
         if (finishedAt > 0 && finishedAt != lastHandledScan) {
             onScanHandled(finishedAt)
@@ -258,7 +278,8 @@ fun MediaLibraryScreen(
         }
     }
 
-    LaunchedEffect(active, detail) { if (active) onImmersiveChange(detail != null) }
+    val immersive = detail != null || (guangying && guangyingState.selected != null)
+    LaunchedEffect(active, immersive) { if (active) onImmersiveChange(immersive) }
     DisposableEffect(active) { onDispose { if (active) onImmersiveChange(false) } }
     BackHandler(enabled = active && detail != null) { detail = null }
     BackHandler(enabled = active && detail == null && searchMode) {
@@ -271,6 +292,20 @@ fun MediaLibraryScreen(
     // The application-scoped controller still owns scans explicitly started by the user.
     if (!active) {
         Box(modifier.fillMaxSize().background(MiuixTheme.colorScheme.background))
+        return
+    }
+
+    // 光影阁使用独立数据源，不写入本地索引，也不参与本地搜索和观看记录匹配。
+    if (guangying) {
+        GuangyingScreen(
+            state = guangyingState,
+            bottomClearance = bottomClearance,
+            tmdbKey = prefs.apiKey,
+            onFilter = { filter = it },
+            onPlayShared = onPlayShared,
+            onOpenSharedLink = onOpenSharedLink,
+            modifier = modifier,
+        )
         return
     }
 
@@ -342,7 +377,13 @@ fun MediaLibraryScreen(
         onOpenOrganize = onOpenOrganize,
         onSearchMode = { searchMode = it },
         onQuery = { query = it },
-        onFilter = { filter = it },
+        onFilter = {
+            if (it == GUANGYING_FILTER) {
+                searchMode = false
+                query = ""
+            }
+            filter = it
+        },
         onToggleRating = {
             if (ratingFirst) {
                 ratingAscending = !ratingAscending
@@ -514,7 +555,7 @@ private fun ContinueCard(row: ContinueItem, onClick: () -> Unit) {
     ) {
         Box(modifier = Modifier.fillMaxSize().libraryCover(row.item.key)) {
             if (image.isNotEmpty()) {
-                AsyncImage(image, row.item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                MediaPoster(image, row.item.title)
             }
             Box(
                 Modifier.fillMaxSize().background(
@@ -551,8 +592,45 @@ private fun ContinueCard(row: ContinueItem, onClick: () -> Unit) {
     }
 }
 
+// 仅媒体库公开封面按带尺寸的图片 URL 复用磁盘内容，沿用全局缓存和设置页清理入口。
+private val posterImageLoader by lazy {
+    AppGraph.appContext.imageLoader.newBuilder().respectCacheHeaders(false).build()
+}
+
 @Composable
-private fun PosterCard(item: LibraryItem, onClick: () -> Unit) {
+private fun MediaPoster(url: String, title: String, onError: () -> Unit = {}) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val request = remember(context, url) {
+        ImageRequest.Builder(context)
+            .data(url)
+            .memoryCacheKey(url)
+            .diskCacheKey(url)
+            .memoryCachePolicy(CachePolicy.ENABLED)
+            .diskCachePolicy(CachePolicy.ENABLED)
+            .build()
+    }
+    AsyncImage(
+        model = request,
+        imageLoader = posterImageLoader,
+        contentDescription = title,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.fillMaxSize(),
+        onError = {
+            // 200 错误页也可能已写盘，不能让解码失败的响应永久占用此 URL。
+            scope.launch(Dispatchers.IO) { runCatching { posterImageLoader.diskCache?.remove(url) } }
+            onError()
+        },
+    )
+}
+
+@Composable
+internal fun PosterCard(
+    item: LibraryItem,
+    poster: String = TmdbApi.posterUrl(item.posterPath, "w342"),
+    onImageError: () -> Unit = {},
+    onClick: () -> Unit,
+) {
     Card(
         modifier = Modifier,
         colors = CardDefaults.defaultColors(color = Color.Transparent),
@@ -566,13 +644,8 @@ private fun PosterCard(item: LibraryItem, onClick: () -> Unit) {
                 .squircleClip(13.dp)
                 .libraryCover(item.key),
         ) {
-            if (item.posterPath.isNotBlank()) {
-                AsyncImage(
-                    model = TmdbApi.posterUrl(item.posterPath, "w342"),
-                    contentDescription = item.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
+            if (poster.isNotBlank()) {
+                MediaPoster(poster, item.title, onImageError)
             }
             if (item.rating > 0) {
                 Box(
@@ -629,6 +702,20 @@ private fun PosterCard(item: LibraryItem, onClick: () -> Unit) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+@Composable
+internal fun LibraryFilters(filter: String, onFilter: (String) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+            .padding(horizontal = Space.sm, vertical = Space.xs),
+        horizontalArrangement = Arrangement.spacedBy(Space.xs),
+    ) {
+        FilterPill("全部", filter == "all") { onFilter("all") }
+        FilterPill("电影", filter == "movie") { onFilter("movie") }
+        FilterPill("剧集", filter == "tv") { onFilter("tv") }
+        FilterPill("光影阁", filter == GUANGYING_FILTER) { onFilter(GUANGYING_FILTER) }
     }
 }
 
@@ -769,11 +856,6 @@ private fun MediaDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     var rematchOpen by remember(item.key) { mutableStateOf(false) }
-    val image = when {
-        item.backdropPath.isNotBlank() -> TmdbApi.posterUrl(item.backdropPath, "w780")
-        item.posterPath.isNotBlank() -> TmdbApi.posterUrl(item.posterPath, "w500")
-        else -> ""
-    }
     val playback = remember { AppGraph.playback }
     val playbackRevision by playback.revision.collectAsState()
     val history by produceState<List<PlaybackRecord>>(emptyList(), playbackRevision) { value = playback.list() }
@@ -788,7 +870,6 @@ private fun MediaDetailScreen(
     Box(modifier.fillMaxSize().background(MiuixTheme.colorScheme.background)) {
         MediaDetailContent(
             item = item,
-            image = image,
             continuation = continuation,
             recordFor = { id -> playbackByFileId[id] },
             onBack = onBack,
@@ -875,7 +956,7 @@ private fun SeasonGroupHeader(
 }
 
 @Composable
-private fun EpisodeRow(file: LibraryFile, record: PlaybackRecord?, onClick: () -> Unit) {
+internal fun EpisodeRow(file: LibraryFile, record: PlaybackRecord?, onClick: () -> Unit) {
     val name = if (file.season > 0 && file.episode > 0) {
         "S%02dE%02d · %s".format(file.season, file.episode, file.name)
     } else file.name
@@ -1146,6 +1227,7 @@ internal fun MediaLibraryContent(
                 PageIconButton(onClick = onSettings) { Icon(MiuixSymbols.settings, "媒体库设置") }
             },
         ) {
+            LibraryFilters(filter, onFilter)
             if (searchMode) {
                 SearchHeader(
                     query = query,
@@ -1235,13 +1317,6 @@ internal fun MediaLibraryContent(
                             )
                         }
                     }
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                            FilterPill("全部", filter == "all") { onFilter("all") }
-                            FilterPill("电影", filter == "movie") { onFilter("movie") }
-                            FilterPill("剧集", filter == "tv") { onFilter("tv") }
-                        }
-                    }
                     if (visible.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Box(
@@ -1270,17 +1345,37 @@ internal fun MediaLibraryContent(
     }
 }
 
+/** 详情页优先使用横幅，加载失败时依次尝试另一尺寸和海报墙已有的封面。 */
+internal fun detailBackgrounds(
+    backdropPath: String,
+    posterPath: String,
+    imageUrl: (String, String) -> String,
+): List<String> = listOf(
+    imageUrl(backdropPath, "w780"),
+    imageUrl(backdropPath, "w1280"),
+    imageUrl(posterPath, "w500"),
+    imageUrl(posterPath, "w342"),
+).filter(String::isNotBlank).distinct()
+
 @Composable
 internal fun MediaDetailContent(
     item: LibraryItem,
-    image: String,
     continuation: PlaybackRecord?,
     recordFor: (String) -> PlaybackRecord?,
     onBack: () -> Unit,
     onPlay: (LibraryFile?) -> Unit,
-    onOpenFolder: () -> Unit,
-    onRematch: () -> Unit,
+    onOpenFolder: (() -> Unit)?,
+    onRematch: (() -> Unit)?,
+    imageUrl: (String, String) -> String = { path, size -> TmdbApi.posterUrl(path, size) },
+    playLabel: String = if (continuation != null) "继续播放" else "播放",
+    playEnabled: Boolean = true,
+    onSaveShare: (() -> Unit)? = null,
+    saveEnabled: Boolean = true,
+    additionalInfo: @Composable () -> Unit = {},
 ) {
+    val backgrounds = detailBackgrounds(item.backdropPath, item.posterPath, imageUrl)
+    var backgroundIndex by remember(item.key, backgrounds) { mutableStateOf(0) }
+    val poster = imageUrl(item.posterPath, "w342")
     var overviewExpanded by remember(item.key) { mutableStateOf(false) }
     val seasonGroups = remember(item.files) { groupLibraryFilesBySeason(item.files) }
     var openSeason by remember(item.key, seasonGroups.map { it.season }) {
@@ -1297,13 +1392,8 @@ internal fun MediaDetailContent(
                     Modifier.fillMaxWidth().height(236.dp)
                         .background(MiuixTheme.colorScheme.secondaryContainer),
                 ) {
-                    if (image.isNotBlank()) {
-                        AsyncImage(
-                            model = image,
-                            contentDescription = item.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                    backgrounds.getOrNull(backgroundIndex)?.let { image ->
+                        MediaPoster(image, item.title) { backgroundIndex++ }
                     }
                     Box(
                         Modifier.fillMaxSize().background(
@@ -1333,13 +1423,8 @@ internal fun MediaDetailContent(
                             .clip(RoundedCornerShape(Radius.md))
                             .libraryCover(item.key),
                     ) {
-                        if (item.posterPath.isNotBlank()) {
-                            AsyncImage(
-                                model = TmdbApi.posterUrl(item.posterPath, "w342"),
-                                contentDescription = item.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
+                        if (poster.isNotBlank()) {
+                            MediaPoster(poster, item.title)
                         }
                     }
                     Spacer(Modifier.width(Space.md))
@@ -1411,7 +1496,7 @@ internal fun MediaDetailContent(
                                 }
                             }
                         }
-                        TextButton(
+                        if (onRematch != null) TextButton(
                             text = "重新匹配 TMDB",
                             onClick = onRematch,
                             colors = ButtonDefaults.textButtonColors(
@@ -1434,6 +1519,7 @@ internal fun MediaDetailContent(
                     horizontalArrangement = Arrangement.spacedBy(Space.sm),
                 ) {
                     Button(
+                        enabled = playEnabled,
                         onClick = {
                             onPlay(
                                 continuation?.let { record -> item.files.firstOrNull { it.id == record.fileId } }
@@ -1447,13 +1533,21 @@ internal fun MediaDetailContent(
                         Icon(MiuixSymbols.play, null, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            text = if (continuation != null) "继续播放" else "播放",
+                            text = playLabel,
                             fontSize = FontSize.sub,
                             fontWeight = FontWeight.SemiBold,
                             color = MiuixTheme.colorScheme.onPrimary,
                         )
                     }
-                    Button(
+                    if (onSaveShare != null) TextButton(
+                        text = "转存",
+                        enabled = saveEnabled,
+                        onClick = onSaveShare,
+                        modifier = Modifier.weight(1f).height(46.dp),
+                        insideMargin = PaddingValues(horizontal = 4.dp),
+                        minWidth = 0.dp,
+                    )
+                    if (onOpenFolder != null) Button(
                         onClick = onOpenFolder,
                         modifier = Modifier.weight(1f).height(46.dp),
                         colors = ButtonDefaults.buttonColors(color = MiuixTheme.colorScheme.tertiaryContainer),
@@ -1469,6 +1563,7 @@ internal fun MediaDetailContent(
                         Text("云盘目录", fontSize = FontSize.sub, color = MiuixTheme.colorScheme.onSurface)
                     }
                 }
+                additionalInfo()
                 val location = buildString {
                     if (item.folderName.isNotBlank()) append("目录：${item.folderName}")
                     if (item.collectionName.isNotBlank()) {
@@ -1822,12 +1917,7 @@ internal fun RematchContent(
                         .background(MiuixTheme.colorScheme.secondaryContainer),
                 ) {
                     if (match.posterPath.isNotBlank()) {
-                        AsyncImage(
-                            TmdbApi.posterUrl(match.posterPath, "w92"),
-                            match.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        MediaPoster(TmdbApi.posterUrl(match.posterPath, "w92"), match.title)
                     }
                 }
                 Spacer(Modifier.width(Space.sm))

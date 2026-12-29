@@ -6,7 +6,7 @@
 
 | 组件 | 使用位置 | 许可 |
 | --- | --- | --- |
-| AndroidX、Jetpack Compose、Media3 ExoPlayer/UI/Effect、DataStore、WorkManager、DocumentFile、ExifInterface | Android 基础、界面、播放和系统集成 | Apache License 2.0 |
+| AndroidX、Jetpack Compose、Media3 ExoPlayer/HLS/UI/Effect、DataStore、WorkManager、DocumentFile、ExifInterface | Android 基础、界面、播放和系统集成 | Apache License 2.0 |
 | Miuix Compose KMP 0.9.5-rc06 | 应用界面 | Apache License 2.0 |
 | Kotlin、kotlinx.serialization | 语言运行库和序列化 | Apache License 2.0 |
 | OkHttp 4.12.0 | HTTP 请求 | Apache License 2.0 |

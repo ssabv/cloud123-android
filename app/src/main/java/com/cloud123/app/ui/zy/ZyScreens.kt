@@ -245,15 +245,6 @@ private fun FilmShares(film: Film, close: () -> Unit) {
     val pending = remember { mutableStateMapOf<Pair<Long, String>, String>() }
     val saved = remember { mutableStateMapOf<Pair<Long, String>, Boolean>() }
 
-    fun clearConfirmedPending(key: Pair<Long, String>, ref: SharedLinkRef) {
-        try {
-            AppGraph.sharedLinks.clearSavePending(ref.shareKey)
-        } catch (failure: Exception) {
-            pending[key] = UNKNOWN_SAVE_TASK
-            throw failure
-        }
-    }
-
     fun transfer(row: PanResource, destinationId: String, destinationName: String) {
         if (saving != null) return
         val key = row.id to destinationId
@@ -271,8 +262,8 @@ private fun FilmShares(film: Film, close: () -> Unit) {
             try {
                 if (taskId != null) {
                     message = "正在查询转存进度…"
-                    AppGraph.sharedLinks.awaitSave(taskId)
-                    unlocked[row.id]?.let { clearConfirmedPending(key, it) }
+                    val ref = unlocked[row.id] ?: throw SaveResultPending(UNKNOWN_SAVE_TASK)
+                    AppGraph.sharedLinks.awaitSave(taskId, ref)
                     message = "已转存到「$destinationName」"
                 } else {
                     message = "正在解锁分享…"
@@ -281,7 +272,6 @@ private fun FilmShares(film: Film, close: () -> Unit) {
                     ).also { unlocked[row.id] = it }
                     message = "正在转存到「$destinationName」…"
                     val count = ZySite.save(ref, destinationId)
-                    clearConfirmedPending(key, ref)
                     message = "已转存 $count 项到「$destinationName」"
                 }
                 pending.remove(key)
@@ -290,8 +280,9 @@ private fun FilmShares(film: Film, close: () -> Unit) {
                 throw e
             } catch (e: SaveResultPending) {
                 pending[key] = e.taskId
-                message = "转存已受理，结果尚未确认。请检查「$destinationName」后再决定是否重试。"
+                message = "转存结果尚未确认。请检查「$destinationName」后再决定是否重试。"
             } catch (e: Exception) {
+                if (taskId != null && e is com.cloud123.app.core.ApiException) pending.remove(key)
                 message = if (row.id in unlocked) {
                     "已解锁，转存未完成，请先检查「$destinationName」"
                 } else {

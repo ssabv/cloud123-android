@@ -1,5 +1,8 @@
 package com.cloud123.app.ui
 
+import androidx.compose.runtime.key
+import com.cloud123.app.data.SharedLinkRef
+import com.cloud123.app.data.lumen.LumenPlaylist
 import androidx.compose.runtime.derivedStateOf
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.cloud123.app.ui.files.filesViewModel
@@ -210,6 +213,9 @@ fun AppRoot() {
     }
 }
 
+// 外部链接与光影阁的结构化分享均只留在内存，不进入可保存的界面状态。
+private class PendingShare(val link: String? = null, val lumen: SharedLinkRef? = null)
+
 @Composable
 private fun MainScreen(onLogout: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -217,7 +223,7 @@ private fun MainScreen(onLogout: () -> Unit) {
     // 切标签后重新计二次退出，避免跨标签的两次返回误退出。
     LaunchedEffect(tab) { lastExitPressAt = 0L }
     var overlay by rememberSaveable { mutableStateOf("") }
-    var pendingSharedLink by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingSharedLink by remember { mutableStateOf<PendingShare?>(null) }
     var sharedLinkReturnOverlay by rememberSaveable { mutableStateOf("") }
     var pendingSearchCommunityQuery by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingCommunityQuery by rememberSaveable { mutableStateOf("") }
@@ -253,7 +259,7 @@ private fun MainScreen(onLogout: () -> Unit) {
     }
     LaunchedEffect(sharedLinkVersion) {
         val incoming = com.cloud123.app.core.SharedLinkInbox.consume() ?: return@LaunchedEffect
-        pendingSharedLink = incoming
+        pendingSharedLink = PendingShare(link = incoming)
         sharedLinkReturnOverlay = ""
         pendingSearchCommunityQuery = null
         overlay = "sharedLink"
@@ -286,6 +292,7 @@ private fun MainScreen(onLogout: () -> Unit) {
             }
         }
     }
+    var sharedPlaylist by remember { mutableStateOf<LumenPlaylist?>(null) }
     var playerFile by remember { mutableStateOf<PanFile?>(null) }
     var playerParent by remember { mutableStateOf("0") }
     var playerAudio by remember { mutableStateOf(false) }
@@ -319,7 +326,8 @@ private fun MainScreen(onLogout: () -> Unit) {
             initial = file,
             parentId = playerParent,
             audioOnly = playerAudio,
-            onClose = { playerFile = null },
+            sharedPlaylist = sharedPlaylist,
+            onClose = { playerFile = null; sharedPlaylist = null },
         )
         return
     }
@@ -368,7 +376,7 @@ private fun MainScreen(onLogout: () -> Unit) {
                         overlay = ""
                     },
                     onOpenTransfer = { link ->
-                        pendingSharedLink = link
+                        pendingSharedLink = PendingShare(link = link)
                         sharedLinkReturnOverlay = "community"
                         overlay = "sharedLink"
                     },
@@ -396,13 +404,13 @@ private fun MainScreen(onLogout: () -> Unit) {
                     },
                     onOpenSharedLink = { link ->
                         pendingSearchCommunityQuery = null
-                        pendingSharedLink = link
+                        pendingSharedLink = PendingShare(link = link)
                         sharedLinkReturnOverlay = overlay
                         overlay = "sharedLink"
                     },
                     onOpenCommunityShare = { link, query ->
                         pendingSearchCommunityQuery = query
-                        pendingSharedLink = link
+                        pendingSharedLink = PendingShare(link = link)
                         sharedLinkReturnOverlay = overlay
                         overlay = "sharedLink"
                     },
@@ -428,14 +436,17 @@ private fun MainScreen(onLogout: () -> Unit) {
                 "password" -> PasswordSettingsScreen(onClose = { overlay = "account" })
                 "changePhone" -> ChangePhoneScreen(onClose = { overlay = "account" })
                 "shares" -> ShareListScreen(onClose = { overlay = "" })
-                "sharedLink" -> SharedLinkScreen(
-                    initialLink = pendingSharedLink,
-                    onClose = {
-                        overlay = sharedLinkReturnOverlay
-                        sharedLinkReturnOverlay = ""
-                        pendingSharedLink = null
-                    },
-                )
+                "sharedLink" -> key(pendingSharedLink) {
+                    SharedLinkScreen(
+                        initialLink = pendingSharedLink?.link,
+                        lumenShare = pendingSharedLink?.lumen,
+                        onClose = {
+                            overlay = sharedLinkReturnOverlay
+                            sharedLinkReturnOverlay = ""
+                            pendingSharedLink = null
+                        },
+                    )
+                }
                 "organizeSettings" -> OrganizeScreen(
                     onClose = { overlay = ""; mediaLibraryRefresh++ },
                     settingsMode = true,
@@ -563,6 +574,18 @@ private fun MainScreen(onLogout: () -> Unit) {
                     active = active,
                 )
                 1 -> MediaLibraryScreen(
+                    onPlayShared = { playlist ->
+                        sharedPlaylist = playlist
+                        playerParent = ""
+                        playerAudio = false
+                        playerFile = playlist.initial
+                    },
+                    onOpenSharedLink = { ref ->
+                        pendingSearchCommunityQuery = null
+                        pendingSharedLink = PendingShare(lumen = ref)
+                        sharedLinkReturnOverlay = overlay
+                        overlay = "sharedLink"
+                    },
                     bottomClearance = bottomClearance,
                     refreshKey = mediaLibraryRefresh,
                     active = page == tab,

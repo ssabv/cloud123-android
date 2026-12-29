@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.cloud123.app.AppGraph
+import com.cloud123.app.data.sharedQuery
 import com.cloud123.app.model.PanFile
 import com.cloud123.app.ui.theme.Control
 import com.cloud123.app.ui.theme.FontSize
@@ -64,13 +65,13 @@ internal fun CloudFolderPickerSheet(
         loading = true
         error = ""
         folders = emptyList()
-        runCatching { AppGraph.files.listAll(current.id.toString()).filter { it.isFolder } }
-            .onSuccess { folders = it }
-            .onFailure { failure ->
-                if (failure is kotlinx.coroutines.CancellationException) throw failure
-                error = failure.userMessage("加载目录失败")
-            }
-        loading = false
+        try {
+            folders = sharedQuery { AppGraph.files.listAll(current.id.toString()).filter { it.isFolder } }
+        } catch (failure: Exception) {
+            error = failure.userMessage("加载目录失败")
+        } finally {
+            loading = false
+        }
     }
 
     AppSheet(
@@ -112,7 +113,7 @@ internal fun CloudFolderPickerSheet(
                     ),
                 )
             }
-        } else if (folders.isEmpty()) {
+        } else if (error.isEmpty() && folders.isEmpty()) {
             Box(Modifier.fillMaxWidth().padding(vertical = Space.xl), contentAlignment = Alignment.Center) {
                 Text(
                     "没有子文件夹，可选择当前目录",
@@ -120,7 +121,7 @@ internal fun CloudFolderPickerSheet(
                     fontSize = FontSize.sub,
                 )
             }
-        } else {
+        } else if (folders.isNotEmpty()) {
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
                 items(folders, key = { it.id }) { folder ->
                     ArrowPreference(

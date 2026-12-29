@@ -105,8 +105,9 @@ internal object ZySite {
         val list = api.listAll(ref, 0L)
         check(list.isNotEmpty()) { "分享内没有可转存的内容" }
         AppGraph.auth.ensureCurrent(token)
-        val task = api.save(ref, list, target)
-        api.awaitSave(task)
+        val account = com.cloud123.app.core.AccountStorage.namespace
+        val task = api.save(ref, list, target, account)
+        api.awaitSave(task, ref, account)
         AppGraph.auth.ensureCurrent(token)
         return list.size
     }
