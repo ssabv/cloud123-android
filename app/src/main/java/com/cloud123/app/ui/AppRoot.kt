@@ -572,6 +572,12 @@ private fun MainScreen(onLogout: () -> Unit) {
                         playerAudio = false
                         playerFile = playlist.initial
                     },
+                    onOpenSharedLink = { link ->
+                        pendingSearchCommunityQuery = null
+                        pendingSharedLink = link
+                        sharedLinkReturnOverlay = overlay
+                        overlay = "sharedLink"
+                    },
                     bottomClearance = bottomClearance,
                     refreshKey = mediaLibraryRefresh,
                     active = page == tab,

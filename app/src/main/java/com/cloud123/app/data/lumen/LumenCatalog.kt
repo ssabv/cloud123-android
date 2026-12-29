@@ -126,3 +126,9 @@ internal fun parseLumenShare(response: JsonObject, id: String): SharedLinkRef {
     }
     return SharedLinkRef(key, share.stringAny("pwd").ifBlank { link?.sharePwd.orEmpty() })
 }
+
+internal fun lumenShareLink(ref: SharedLinkRef): String = buildString {
+    append("https://www.123pan.com/s/")
+    append(ref.shareKey)
+    if (ref.sharePwd.isNotEmpty()) append("?pwd=").append(ref.sharePwd)
+}

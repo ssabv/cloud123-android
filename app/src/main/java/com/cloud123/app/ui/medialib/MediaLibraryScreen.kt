@@ -143,6 +143,7 @@ internal class MediaLibraryTabs : ViewModel() {
 @Composable
 internal fun MediaLibraryScreen(
     onPlayShared: (LumenPlaylist) -> Unit,
+    onOpenSharedLink: (String) -> Unit,
     bottomClearance: androidx.compose.ui.unit.Dp,
     onPlayMedia: (PanFile, String) -> Unit,
     onOpenFolder: (PanFile) -> Unit,
@@ -298,6 +299,7 @@ internal fun MediaLibraryScreen(
             tmdbKey = prefs.apiKey,
             onFilter = { filter = it },
             onPlayShared = onPlayShared,
+            onOpenSharedLink = onOpenSharedLink,
             modifier = modifier,
         )
         return
@@ -1510,7 +1512,7 @@ internal fun MediaDetailContent(
                         )
                     }
                     if (onSaveShare != null) TextButton(
-                        text = "转存整个目录",
+                        text = "转存",
                         enabled = saveEnabled,
                         onClick = onSaveShare,
                         modifier = Modifier.weight(1f).height(46.dp),

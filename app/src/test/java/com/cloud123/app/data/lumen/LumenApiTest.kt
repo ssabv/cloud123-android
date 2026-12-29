@@ -1,5 +1,6 @@
 package com.cloud123.app.data.lumen
 
+import com.cloud123.app.data.SharedLinkRef
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -192,6 +193,14 @@ internal class LumenApiTest {
         val mismatch = Json.parseToJsonElement("""{"id":"another","detail":{}}""").jsonObject
         assertTrue(runCatching { parseLumenDetail(mismatch, entry) }.isFailure)
         assertTrue(runCatching { parseLumenShare(mismatch, entry.id) }.isFailure)
+    }
+
+    @Test fun sharedLinkRefBuildsCanonicalLinkForGlobalTransfer() {
+        val ref = SharedLinkRef("Example-Ab1", "demo")
+        val link = lumenShareLink(ref)
+        assertEquals("https://www.123pan.com/s/Example-Ab1?pwd=demo", link)
+        assertEquals(ref, com.cloud123.app.data.parseSharedLink(link))
+        assertEquals("https://www.123pan.com/s/Example-Ab1", lumenShareLink(ref.copy(sharePwd = "")))
     }
 
     @Test fun posterAndBackdropUseDocumentedSizesWithoutArbitraryHosts() {
