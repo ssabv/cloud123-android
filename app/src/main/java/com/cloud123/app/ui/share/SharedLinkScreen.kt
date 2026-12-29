@@ -131,6 +131,7 @@ fun SharedLinkScreen(onClose: () -> Unit, initialLink: String? = null) {
     var loading by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    var suppressSensitiveErrors by remember { mutableStateOf(false) }
     var toast by remember { mutableStateOf("") }
     var searchMode by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
@@ -190,20 +191,21 @@ fun SharedLinkScreen(onClose: () -> Unit, initialLink: String? = null) {
                         (it.message.orEmpty().contains("提取码") || it.message.orEmpty().contains("密码"))) {
                         ref = target.copy(sharePwd = "")
                         pwdRequired = true
-                        toast = it.userMessage("提取码错误")
+                        toast = if (suppressSensitiveErrors) "无法打开分享，请检查链接后重试" else it.userMessage("提取码错误")
                     } else {
                         if (shouldReportDeadLinkFromDirectory(parentId)) reportDeadIfDefinitive(target, it)
-                        error = it.userMessage("打开分享失败")
+                        error = if (suppressSensitiveErrors) "无法打开分享，请检查链接后重试" else it.userMessage("打开分享失败")
                     }
                 }
             if (version == requestVersion) loading = false
         }
     }
 
-    fun openLink(text: String) {
+    fun openLink(text: String, hideErrors: Boolean = false) {
+        suppressSensitiveErrors = hideErrors
         val parsed = parseSharedLink(text)
         if (parsed == null) {
-            error = "未识别到 123 云盘分享链接"
+            error = if (hideErrors) "无法打开分享，请检查链接后重试" else "未识别到 123 云盘分享链接"
             return
         }
         val currentHash = runCatching { shareKeyHash(parsed.shareKey) }.getOrNull()
@@ -233,7 +235,7 @@ fun SharedLinkScreen(onClose: () -> Unit, initialLink: String? = null) {
                             communityTid?.let { tid ->
                                 scope.launch { CommunityDeadLinkApi.reportDead(tid, parsed.shareKey, DeadLinkErrorType.EXPIRED) }
                             }
-                            error = "分享已过期"
+                            error = if (hideErrors) "无法打开分享，请检查链接后重试" else "分享已过期"
                             loading = false
                         }
                         loaded.hasPwd && parsed.sharePwd.isEmpty() -> {
@@ -247,7 +249,7 @@ fun SharedLinkScreen(onClose: () -> Unit, initialLink: String? = null) {
                     if (it is kotlinx.coroutines.CancellationException) throw it
                     if (version != requestVersion) return@onFailure
                     reportDeadIfDefinitive(parsed, it)
-                    error = it.userMessage("分享不存在或已失效")
+                    error = if (hideErrors) "无法打开分享，请检查链接后重试" else it.userMessage("分享不存在或已失效")
                     loading = false
                 }
         }
@@ -255,8 +257,7 @@ fun SharedLinkScreen(onClose: () -> Unit, initialLink: String? = null) {
 
     LaunchedEffect(initialLink) {
         val link = initialLink?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
-        input = link
-        openLink(link)
+        openLink(link, hideErrors = true)
     }
 
     fun enterSearch(query: String) {

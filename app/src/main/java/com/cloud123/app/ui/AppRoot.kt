@@ -218,7 +218,7 @@ private fun MainScreen(onLogout: () -> Unit) {
     // 切标签后重新计二次退出，避免跨标签的两次返回误退出。
     LaunchedEffect(tab) { lastExitPressAt = 0L }
     var overlay by rememberSaveable { mutableStateOf("") }
-    var pendingSharedLink by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingSharedLink by remember { mutableStateOf<String?>(null) }
     var sharedLinkReturnOverlay by rememberSaveable { mutableStateOf("") }
     var pendingSearchCommunityQuery by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingCommunityQuery by rememberSaveable { mutableStateOf("") }
