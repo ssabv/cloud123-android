@@ -50,5 +50,11 @@ internal class LumenSessionStore(context: Context, owner: String = AccountStorag
             .putLong("expires", session.expiresAt).apply()
     }
 
+    fun saveGuestSession(session: LumenSession) {
+        require(session.guest)
+        prefs.edit().clear().putBoolean("guest", true).putBoolean("guest_confirmed", true)
+            .putString("bearer", session.bearer).putLong("expires", session.expiresAt).apply()
+    }
+
     fun clear() = prefs.edit().clear().apply()
 }

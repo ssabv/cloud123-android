@@ -48,6 +48,15 @@ internal class LumenApi(http: OkHttpClient = Http.client) {
         return LumenSession(value, false, expiry(result))
     }
 
+    suspend fun guestSession(panToken: String): LumenSession {
+        if (panToken.isBlank()) throw LumenError("123 登录已失效，请重新登录")
+        quota = null
+        val result = json(request("$GUEST/session").post(body("token", panToken)).build())
+        val value = result.stringAny("guestToken")
+        if (value.isBlank()) throw LumenError("游客登录未成功，请稍后重试")
+        return LumenSession(value, true, expiry(result))
+    }
+
     suspend fun guestQuota(session: LumenSession): LumenQuota? {
         if (!session.guest || !session.bearer.startsWith("g1.") || session.expiresAt <= System.currentTimeMillis() / 1000) {
             throw LumenError("游客会话已失效，请使用口令登录")

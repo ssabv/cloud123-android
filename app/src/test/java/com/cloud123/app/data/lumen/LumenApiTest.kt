@@ -39,6 +39,41 @@ internal class LumenApiTest {
         return Json.parseToJsonElement(buffer.readUtf8()).jsonObject.getValue(key).toString().trim('"')
     }
 
+    @Test fun guestSessionExchangesPanTokenAndParsesSessionAndQuota() = runBlocking {
+        val now = System.currentTimeMillis() / 1000
+        val api = api { request ->
+            assertEquals("/api/app/guest/session", request.url.encodedPath)
+            assertEquals("POST", request.method)
+            assertEquals("pan-token", request.field("token"))
+            assertNull(request.header("Authorization"))
+            assertNull(request.header("x-lumen"))
+            200 to """{"ok":true,"guestToken":"g1.guest","expiresAt":${now + 7200},"quota":{"remaining":3,"poolRemaining":8,"day":"2026-12-30"}}"""
+        }
+
+        val session = api.guestSession("pan-token")
+
+        assertEquals("g1.guest", session.bearer)
+        assertTrue(session.guest)
+        assertEquals(now + 7200, session.expiresAt)
+        assertEquals(3, api.quota?.remaining)
+        assertEquals(8, api.quota?.poolRemaining)
+        assertEquals("2026-12-30", api.quota?.day)
+    }
+
+    @Test fun guestSessionUsesExpiresInWhenExpiresAtIsMissing() = runBlocking {
+        val before = System.currentTimeMillis() / 1000
+        val api = api { request ->
+            assertEquals("/api/app/guest/session", request.url.encodedPath)
+            200 to """{"ok":true,"guestToken":"g1.guest","expiresIn":1800}"""
+        }
+
+        val session = api.guestSession("pan-token")
+        val after = System.currentTimeMillis() / 1000
+
+        assertTrue(session.guest)
+        assertTrue(session.expiresAt in (before + 1800)..(after + 1800))
+    }
+
     @Test fun passcodeAndGuestUseDistinctRoutesAndDoNotTransferWhenBrowsing() = runBlocking {
         var transfers = 0
         val api = api { request ->

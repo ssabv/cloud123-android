@@ -110,7 +110,9 @@ internal class GuangyingState {
     }
 
     fun changeSession(next: LumenSession?) {
-        if (next == null) store.clear() else store.savePasscodeSession(next)
+        if (next == null) store.clear()
+        else if (next.guest) store.saveGuestSession(next)
+        else store.savePasscodeSession(next)
         access = if (next == null) LumenAccess.Passcode else LumenAccess.Ready(next)
         quota = null
         closeDetail()
@@ -267,6 +269,7 @@ private fun GuangyingLogin(state: GuangyingState, bottomClearance: Dp) {
     val scope = rememberCoroutineScope()
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var guestConsentOpen by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(Space.lg).padding(bottom = bottomClearance),
         verticalArrangement = Arrangement.spacedBy(Space.md),
@@ -303,6 +306,57 @@ private fun GuangyingLogin(state: GuangyingState, bottomClearance: Dp) {
                 }
             },
         )
+        TextButton(
+            text = "使用 123 登录令牌验证（游客模式）",
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !busy,
+            onClick = { state.error = ""; guestConsentOpen = true },
+        )
+    }
+    if (guestConsentOpen) {
+        OverlayDialog(
+            show = true,
+            title = "确认使用游客模式？",
+            onDismissRequest = { guestConsentOpen = false },
+        ) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                Text(
+                    "继续后会将你的 123 云盘登录令牌发送给光影阁服务器进行验证。光影阁文档称该令牌不会被存储或记录；若担心触发风控，请仅使用口令登录。游客每天最多转存 3 个链接，整部剧按 1 个链接计。",
+                    modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                )
+                TextButton(
+                    "确认并继续",
+                    onClick = {
+                        if (busy) return@TextButton
+                        guestConsentOpen = false
+                        busy = true
+                        state.error = ""
+                        scope.launch {
+                            try {
+                                val panToken = AppGraph.auth.currentTokenOrNull()
+                                if (panToken == null) {
+                                    state.error = "请先登录 123 云盘后再使用游客模式"
+                                    return@launch
+                                }
+                                state.changeSession(state.api.guestSession(panToken))
+                            } catch (e: Exception) {
+                                state.error = state.failure(e, "游客登录失败，请检查网络后重试")
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                )
+                TextButton(
+                    "拒绝并返回口令登录",
+                    onClick = { guestConsentOpen = false },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy,
+                )
+            }
+        }
     }
 }
 
