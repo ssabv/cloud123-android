@@ -156,12 +156,13 @@ internal class LumenPlaybackTest {
         val expected = "https://example.org/stream.mp4?part=1%2B2"
         val protectedRef = ref.copy(sharePwd = "example")
         val url = resolveSharedDownloads(protectedRef, video, false) { body ->
-            assertEquals("37", body.stringAny("fileId"))
-            assertEquals("fixture", body.stringAny("shareKey"))
+            assertEquals(setOf("FileID", "ShareKey", "SharePwd", "S3keyFlag", "Etag", "Size"), body.keys)
+            assertEquals("37", body.stringAny("FileID"))
+            assertEquals("fixture", body.stringAny("ShareKey"))
             assertEquals(protectedRef.sharePwd, body.stringAny("SharePwd"))
-            assertEquals("node", body.stringAny("s3keyFlag"))
-            assertEquals("test", body.stringAny("etag"))
-            assertEquals("91", body.stringAny("size"))
+            assertEquals("node", body.stringAny("S3keyFlag"))
+            assertEquals("test", body.stringAny("Etag"))
+            assertEquals("91", body.stringAny("Size"))
             buildJsonObject { put("DownloadURL", expected) }
         }
         assertEquals(expected, url.single().url.toString())

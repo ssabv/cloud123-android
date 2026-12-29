@@ -30,7 +30,11 @@ internal class SharedVideoError(message: String, val status: Int = 0) : Exceptio
 
 internal fun sharedFailureReason(error: Throwable): String = when (error) {
     is SharedVideoError -> error.message.orEmpty()
-    is ApiException -> if (error.code != 0) "接口错误码 ${error.code}" else "接口返回异常"
+    is ApiException -> when (error.code) {
+        0 -> "接口返回异常"
+        5112, 11022 -> "分享方提取流量不足（${error.code}）"
+        else -> "接口错误码 ${error.code}"
+    }
     is AuthExpiredException -> "云盘登录已失效"
     is SocketTimeoutException -> "连接超时"
     is UnknownHostException -> "域名解析失败"
@@ -137,7 +141,7 @@ internal class SharedVideoResolver(
         if (response.code != 200 && response.code != 206) {
             throw SharedVideoError(httpError(response), response.code)
         }
-        // 首次 GET 与 Media3 的零偏移、未知长度请求一致，只窥读 8 KiB 后立即关闭。
+        // 媒体只窥读 8 KiB，只有 JSON 调度响应可能需要继续读取完整节点列表。
         val bytes = response.peekBody(8192).bytes()
         if (bytes.isEmpty()) throw SharedVideoError("响应为空")
         val type = response.header("Content-Type").orEmpty().substringBefore(';').trim().lowercase()
@@ -151,9 +155,12 @@ internal class SharedVideoResolver(
             head.startsWith("FLV") -> "video/x-flv"
             head.startsWith("G") && head.getOrNull(188) == 'G' && head.getOrNull(376) == 'G' -> "video/mp2t"
             text.startsWith("{") -> {
+                val json = if (bytes.size < 8192) text else {
+                    response.peekBody(128 * 1024L).string().removePrefix("\uFEFF")
+                }
                 val root = runCatching {
-                    BackupValidation.depth(text, 16)
-                    Json.parseToJsonElement(text) as? JsonObject
+                    BackupValidation.depth(json, 16)
+                    Json.parseToJsonElement(json) as? JsonObject
                 }.getOrNull() ?: throw SharedVideoError("调度 JSON 无效")
                 val next = root.sharedAddresses(base)
                 if (next.isEmpty()) {
@@ -162,12 +169,15 @@ internal class SharedVideoResolver(
                 }
                 return Probe(next = next)
             }
+            type.startsWith("image/") || head.startsWith("\u0089PNG") || head.startsWith("\u00ff\u00d8\u00ff") ||
+                head.startsWith("WEBP", 8) || head.startsWith("GIF8") ->
+                throw SharedVideoError("节点返回图片")
+            type == "text/html" || text.startsWith("<!doctype html", true) || text.startsWith("<html", true) ->
+                throw SharedVideoError("节点返回 HTML 网页")
             text.startsWith("<") || text.startsWith("[") || type.startsWith("text/") ||
-                type.startsWith("image/") || type.contains("xml") || type.contains("json") ||
-                head.startsWith("\u0089PNG") || head.startsWith("\u00ff\u00d8\u00ff") ||
-                head.startsWith("WEBP", 8) || head.startsWith("GIF8") ||
+                type.contains("xml") || type.contains("json") ||
                 head.take(512).all { it in ' '..'~' || it.isWhitespace() } ->
-                throw SharedVideoError("返回了网页、文本或图片，未取得视频流")
+                throw SharedVideoError("节点返回文本")
             else -> null // 其他二进制容器继续由 Media3 探测。
         }
         val size = if (response.code == 206) {
@@ -196,35 +206,52 @@ private fun httpError(response: Response): String {
     return "HTTP ${response.code}" + if (reason.isBlank()) "" else "（$reason）"
 }
 
-/** 列表直链失效时，只为所选文件查询一次分享下载接口。 */
+/** 先尝试列表和 v2 原文件。调度无法得到视频时，再向分享播放器查询该集的完整播放流。 */
 internal suspend fun verifiedSharedVideo(
     ref: SharedLinkRef,
     file: SharedLinkFile,
     refresh: Boolean,
     verify: suspend (List<SharedAddress>, Long) -> SharedVideo,
+    playInfo: suspend (Map<String, String>) -> JsonObject?,
     request: suspend (JsonObject) -> JsonObject?,
 ): SharedVideo = sharedQuery {
-    val listed = !refresh && sharedDownloadAddress(file.downloadUrl) != null
-    suspend fun attempt(forceRefresh: Boolean): SharedVideo {
-        val candidates = try {
-            resolveSharedDownloads(ref, file, forceRefresh, request)
+    val failures = mutableListOf<String>()
+    suspend fun original(forceRefresh: Boolean): SharedVideo? {
+        val stage = if (forceRefresh) "原文件" else "列表"
+        return try {
+            verify(resolveSharedDownloads(ref, file, forceRefresh, request), file.size)
         } catch (cancel: CancellationException) {
             throw cancel
+        } catch (error: SharedVideoError) {
+            failures += "$stage · ${sharedFailureReason(error)}"
+            null
         } catch (error: Exception) {
-            throw SharedVideoError("分享取链 · ${sharedFailureReason(error)}")
+            // 登录、提取码、流量等业务错误直接返回，不追加请求。
+            failures += "分享取链 · ${sharedFailureReason(error)}"
+            throw SharedVideoError(failures.joinToString("\n"))
         }
-        return verify(candidates, file.size)
     }
-    if (!listed) return@sharedQuery attempt(refresh)
+    if (!refresh && sharedDownloadAddress(file.downloadUrl) != null) {
+        original(false)?.let { return@sharedQuery it }
+    }
+    original(true)?.let { return@sharedQuery it }
+
+    // from=1 对应分享播放。提取码只在分享业务 POST 中提交，不能进入播放 URL。
     try {
-        attempt(false)
+        val data = playInfo(mapOf(
+            "fileId" to file.id,
+            "etag" to file.etag,
+            "size" to file.size.toString(),
+            "from" to "1",
+            "shareKey" to ref.shareKey,
+        ))
+        val streams = data?.sharedPlaybackAddresses().orEmpty()
+        if (streams.isEmpty()) throw SharedVideoError("没有可用的播放线路")
+        verify(streams, file.size)
     } catch (cancel: CancellationException) {
         throw cancel
-    } catch (failure: Exception) {
-        try {
-            attempt(true)
-        } catch (error: SharedVideoError) {
-            throw SharedVideoError("列表 · ${sharedFailureReason(failure)}\n刷新 · ${sharedFailureReason(error)}")
-        }
+    } catch (error: Exception) {
+        failures += "在线播放 · ${sharedFailureReason(error)}"
+        throw SharedVideoError(failures.joinToString("\n"))
     }
 }

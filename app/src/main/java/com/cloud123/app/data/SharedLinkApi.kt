@@ -72,7 +72,7 @@ internal fun parseSharedLinkPage(data: JsonObject, page: Int, limit: Int = 100, 
     val rows = sharePageRows(data, limit, "分享内容")
     val files = rows.map { element ->
         val item = element as? JsonObject ?: throw ApiException("分享内容包含无效条目，不能认为读取完成")
-        val id = item.stringAny("FileId", "fileId")
+        val id = item.stringAny("FileId", "FileID", "fileId")
         require(id.toLongOrNull()?.let { it > 0 } == true) { "分享文件 ID 无效" }
         val name = item.stringAny("FileName", "fileName").orEmpty()
         require(name.isNotBlank()) { "分享文件名称缺失，不能认为读取完成" }
@@ -86,7 +86,7 @@ internal fun parseSharedLinkPage(data: JsonObject, page: Int, limit: Int = 100, 
             isFolder = type == 1L,
             size = size,
             etag = item.stringAny("Etag", "etag", "ETag"),
-            s3KeyFlag = item.stringAny("S3KeyFlag", "s3KeyFlag", "s3keyFlag"),
+            s3KeyFlag = item.stringAny("S3KeyFlag", "S3keyFlag", "s3KeyFlag", "s3keyFlag"),
             downloadUrl = item.sharedDownloadUrls().firstOrNull().orEmpty(),
             parentId = parentId,
         )
@@ -96,7 +96,7 @@ internal fun parseSharedLinkPage(data: JsonObject, page: Int, limit: Int = 100, 
     return SharedLinkPage(files, if (hasMore) page + 1 else 0)
 }
 
-/** 只在选中视频后解析分享直链。分享文件 ID 不能发给个人文件下载接口。 */
+/** 分享页 v2 单文件下载使用 FileID、S3keyFlag 等字段，返回 downloadPath 和调度节点。 */
 internal suspend fun resolveSharedDownloads(
     ref: SharedLinkRef,
     file: SharedLinkFile,
@@ -107,12 +107,12 @@ internal suspend fun resolveSharedDownloads(
     require(!file.isFolder && id != null && id > 0 && file.size >= 0 && ref.shareKey.isNotBlank()) { "分享文件无效" }
     if (!refresh) sharedDownloadAddress(file.downloadUrl)?.let { return listOf(it) }
     val result = request(buildJsonObject {
-        put("shareKey", ref.shareKey)
-        put("SharePwd", ref.sharePwd)
-        put("fileId", id)
-        put("etag", file.etag)
-        put("s3keyFlag", file.s3KeyFlag)
-        put("size", file.size)
+        put("ShareKey", ref.shareKey)
+        if (ref.sharePwd.isNotEmpty()) put("SharePwd", ref.sharePwd)
+        put("FileID", id)
+        put("Etag", file.etag)
+        put("S3keyFlag", file.s3KeyFlag)
+        put("Size", file.size)
     })
     return result?.sharedAddresses().orEmpty().ifEmpty {
         throw SharedVideoError("分享下载接口未返回有效直链或调度节点")
@@ -228,9 +228,11 @@ class SharedLinkApi(private val client: OpenApiClient) {
     private val videoResolver by lazy { SharedVideoResolver() }
 
     internal suspend fun video(ref: SharedLinkRef, file: SharedLinkFile, refresh: Boolean): SharedVideo =
-        verifiedSharedVideo(ref, file, refresh, videoResolver::resolve) { body ->
-            client.post("/share/download/info", body)
-        }
+        verifiedSharedVideo(
+            ref, file, refresh, videoResolver::resolve,
+            playInfo = { query -> client.get("/v2/video/play/info", query) },
+            request = { body -> client.post("/v2/share/download/info", body) },
+        )
 
     /** 目录完整读取后再显示，分页循环/重复 ID 不伪装成完整目录。 */
     suspend fun listAll(ref: SharedLinkRef, parentFileId: Long): List<SharedLinkFile> =

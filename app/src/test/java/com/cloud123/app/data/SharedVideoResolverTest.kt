@@ -4,6 +4,7 @@ import java.util.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -27,6 +28,9 @@ class SharedVideoResolverTest {
         "Accept-Encoding" to "identity",
     )
     private val mp4 = byteArrayOf(0, 0, 0, 24) + "ftypisom".toByteArray()
+    private val noPlayInfo: suspend (Map<String, String>) -> JsonObject? = {
+        throw AssertionError("不应查询在线播放")
+    }
 
     private fun resolver(reply: (Request) -> Response.Builder): SharedVideoResolver {
         val client = OkHttpClient.Builder().addInterceptor { chain ->
@@ -91,9 +95,10 @@ class SharedVideoResolverTest {
                 .body(byteArrayOf(0x1a, 0x45, 0xdf.toByte(), 0xa3.toByte()).toResponseBody())
         }
         var downloads = 0
-        val result = verifiedSharedVideo(ref, listed, false, resolver::resolve) { body ->
+        val result = verifiedSharedVideo(ref, listed, false, resolver::resolve, noPlayInfo) { body ->
             downloads++
-            assertEquals("37", body.stringAny("fileId"))
+            assertEquals("37", body.stringAny("FileID"))
+            assertFalse("SharePwd" in body)
             buildJsonObject { put("DownloadURL", "https://example.org/file") }
         }
         assertEquals(listOf("/preview", "/file"), requests)
@@ -161,7 +166,7 @@ class SharedVideoResolverTest {
                 }
             }
             var downloads = 0
-            val result = verifiedSharedVideo(ref, video.copy(size = mp4.size.toLong()), false, resolver::resolve) {
+            val result = verifiedSharedVideo(ref, video.copy(size = mp4.size.toLong()), false, resolver::resolve, noPlayInfo) {
                 downloads++
                 if (viaRedirect) buildJsonObject { put("DownloadURL", "https://dispatch.example.org/start") }
                 else Json.parseToJsonElement(nodes).jsonObject
@@ -188,6 +193,113 @@ class SharedVideoResolverTest {
         assertEquals(final, resolver.resolve(outer, mp4.size.toLong()).url)
     }
 
+    @Test fun v2FileNodesPrecedeThePageAndReadLongJsonWithoutChangingTheSignature() = runBlocking {
+        val final = "https://cdn.example.org/movie?part=a%2Bb%2Fc%3D"
+        val attempts = mutableListOf<String>()
+        val resolver = resolver { request ->
+            attempts += request.url.host
+            when (request.url.host) {
+                "dispatch.example.org" -> response("""{"extra":"${"x".repeat(9000)}","data":{"redirect_url":"$final"}}""")
+                "cdn.example.org" -> Response.Builder().code(200).body(mp4.toResponseBody())
+                else -> throw AssertionError("原文件可用时不访问包装页")
+            }
+        }
+        val found = verifiedSharedVideo(ref, video.copy(size = mp4.size.toLong()), false, resolver::resolve, noPlayInfo) {
+            Json.parseToJsonElement("""{
+                "DownloadURL":"https://page.example.org/download-v2",
+                "downloadPath":"/dispatch","dispatchList":[{"prefix":"https://dispatch.example.org"}]
+            }""").jsonObject
+        }
+        assertEquals(listOf("dispatch.example.org", "cdn.example.org"), attempts)
+        assertEquals(final, found.url)
+    }
+
+    @Test fun fourHtmlNodesFallBackToTheSelectedSharesHlsAndItsAlternateLine() = runBlocking {
+        val paths = mutableListOf<String>()
+        val resolver = resolver { request ->
+            paths += request.url.encodedPath
+            when (request.url.encodedPath) {
+                "/page" -> response("<!DOCTYPE html><title>private</title>").header("Content-Type", "text/html")
+                "/first" -> response("GIF89a").header("Content-Type", "image/gif")
+                "/stream" -> response("#EXTM3U\n#EXT-X-TARGETDURATION:8\n#EXTINF:8,\nsegment.ts")
+                else -> throw AssertionError("不应请求无权限或未就绪的线路")
+            }
+        }
+        var playRequests = 0
+        var downloads = 0
+        val result = verifiedSharedVideo(ref.copy(sharePwd = "example"), video, false, resolver::resolve, { query ->
+            playRequests++
+            assertEquals(mapOf(
+                "fileId" to "37", "etag" to "fixture", "size" to "4096", "from" to "1", "shareKey" to "fixture",
+            ), query)
+            Json.parseToJsonElement("""{
+                "status":254,"videoConf":{"resolutionList":["720p"]},"video_play_info":[
+                  {"resolution":"1080p","url":"https://example.org/excluded"},
+                  {"resolution":"720p","status":1,"url":"https://example.org/loading"},
+                  {"resolution":"720p","status":255,"url":"https://example.org/first","dispatch_info":{
+                     "downloadPath":"/stream?a=1%2B2%3D","dispatchList":[{"prefix":"https://cdn.example.org/"}]
+                  }}
+                ]
+            }""").jsonObject
+        }) { body ->
+            downloads++
+            assertEquals("example", body.stringAny("SharePwd"))
+            Json.parseToJsonElement("""{"downloadPath":"/page","dispatchList":[
+                "https://one.example.org","https://two.example.org","https://three.example.org","https://four.example.org"
+            ]}""").jsonObject
+        }
+        assertEquals(1, downloads)
+        assertEquals(1, playRequests)
+        assertEquals(List(4) { "/page" } + listOf("/first", "/stream"), paths)
+        assertEquals("https://cdn.example.org/stream?a=1%2B2%3D", result.url)
+        assertEquals("application/x-mpegURL", result.mimeType)
+        assertEquals(headers, result.headers)
+    }
+
+    @Test fun streamOnlyResponsesMustBeAvailableAndNotPreviewLimited() = runBlocking {
+        val calls = mutableListOf<String>()
+        val resolver = resolver { request ->
+            calls += request.url.encodedPath
+            response("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=500000\nlow.m3u8")
+        }
+        suspend fun attempt(status: Int, purchased: Boolean) = verifiedSharedVideo(ref, video, true, resolver::resolve, {
+            Json.parseToJsonElement("""{
+                "status":$status,"isPlaytimeLimited":true,"isPurchased":$purchased,
+                "video_play_info":[{"url":"init"},{"url":"https://example.org/playlist"}]
+            }""").jsonObject
+        }) { buildJsonObject {} }
+        for ((status, purchased) in listOf(3 to true, 255 to false)) {
+            val failure = runCatching { attempt(status, purchased) }.exceptionOrNull()
+            assertTrue(failure is SharedVideoError)
+            assertTrue("在线播放" in failure!!.message.orEmpty())
+        }
+        assertTrue(calls.isEmpty())
+        assertEquals("https://example.org/playlist", attempt(255, true).url)
+        assertEquals(listOf("/playlist"), calls)
+    }
+
+    @Test fun quotaAndPlaybackFailuresAreLocalAndCancellationStopsFallback() = runBlocking {
+        val resolver = resolver { response("<html>private</html>") }
+        val quota = runCatching {
+            verifiedSharedVideo(ref, video, false, resolver::resolve, noPlayInfo) {
+                throw com.cloud123.app.core.ApiException("private", 5112)
+            }
+        }.exceptionOrNull()
+        assertTrue("流量不足" in quota?.message.orEmpty())
+        val failure = runCatching {
+            verifiedSharedVideo(ref, video, false, resolver::resolve, {
+                throw com.cloud123.app.core.ApiException("private", 11022)
+            }) { buildJsonObject { put("DownloadURL", "https://example.org/private") } }
+        }.exceptionOrNull()
+        val message = failure?.message.orEmpty()
+        for (part in listOf("原文件", "HTML", "在线播放", "流量不足", "11022")) assertTrue(message, part in message)
+        for (part in listOf("private", "example.org", "fixture")) assertFalse(part in message)
+        val cancelled = runCatching {
+            verifiedSharedVideo(ref, video, false, resolver::resolve, { throw CancellationException() }) { null }
+        }.exceptionOrNull()
+        assertTrue(cancelled is CancellationException)
+    }
+
     @Test fun diagnosticIsLocalAndDistinguishesAnUpgradedRedirectFromTheShareApi() = runBlocking {
         val resolver = resolver { request ->
             if (request.url.host == "first.example.org") {
@@ -195,7 +307,7 @@ class SharedVideoResolverTest {
             } else response("<Error><Code>SignatureDoesNotMatch</Code>private</Error>", 403)
         }
         val failure = runCatching {
-            verifiedSharedVideo(ref, video.copy(downloadUrl = "https://first.example.org/file"), false, resolver::resolve) {
+            verifiedSharedVideo(ref, video.copy(downloadUrl = "https://first.example.org/file"), false, resolver::resolve, noPlayInfo) {
                 throw com.cloud123.app.core.ApiException("private", 401)
             }
         }.exceptionOrNull()
@@ -260,7 +372,7 @@ class SharedVideoResolverTest {
         val listed = video.copy(downloadUrl = "https://example.org/old")
         var downloads = 0
         val cancel = runCatching {
-            verifiedSharedVideo(ref, listed, false, { _, _ -> throw CancellationException() }) {
+            verifiedSharedVideo(ref, listed, false, { _, _ -> throw CancellationException() }, noPlayInfo) {
                 downloads++
                 null
             }
@@ -268,7 +380,7 @@ class SharedVideoResolverTest {
         assertTrue(cancel is CancellationException)
         assertEquals(0, downloads)
         val failed = runCatching {
-            verifiedSharedVideo(ref, listed, true, resolver::resolve) {
+            verifiedSharedVideo(ref, listed, true, resolver::resolve, { null }) {
                 downloads++
                 buildJsonObject { put("DownloadURL", "https://example.org/media") }
             }
