@@ -120,15 +120,17 @@ internal fun parseLumenShare(response: JsonObject, id: String): SharedLinkRef {
     if (response.stringAny("id").ifBlank { id } != id) throw LumenError("光影阁资源与影片不匹配")
     val share = response["share"] as? JsonObject ?: response
     val link = parseSharedLink(share.stringAny("url").take(4096))
-    val key = share.stringAny("shareKey").ifBlank { link?.shareKey.orEmpty() }
+    val key = share.stringAny("shareKey", "ShareKey").ifBlank { link?.shareKey.orEmpty() }
     if (key.isBlank() || key.length > 1024 || (link != null && key != link.shareKey)) {
         throw LumenError("光影阁未返回有效资源，请稍后再试")
     }
-    return SharedLinkRef(key, share.stringAny("pwd").ifBlank { link?.sharePwd.orEmpty() })
+    val pwd = share.stringAny("pwd").ifBlank { share.stringAny("sharePwd", "SharePwd") }
+    return SharedLinkRef(key, pwd.ifBlank { link?.sharePwd.orEmpty() })
 }
 
-internal fun lumenShareLink(ref: SharedLinkRef): String = buildString {
-    append("https://www.123pan.com/s/")
-    append(ref.shareKey)
-    if (ref.sharePwd.isNotEmpty()) append("?pwd=").append(ref.sharePwd)
-}
+// 分享标题、昵称和文件名均由分享方提供。只替换展示文本，转存仍使用原始文件信息。
+internal fun SharedLinkRef.displayLabel(value: String, fallback: String): String =
+    if (value.contains("://") || value.contains(shareKey, ignoreCase = true) ||
+        (sharePwd.isNotEmpty() && value.contains(sharePwd, ignoreCase = true)) ||
+        value.contains("提取码") || value.contains("pwd=", ignoreCase = true)
+    ) fallback else value

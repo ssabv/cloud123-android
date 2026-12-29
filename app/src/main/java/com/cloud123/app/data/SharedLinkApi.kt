@@ -23,7 +23,9 @@ import java.net.URLEncoder
 import java.util.Locale
 
 /** 他人分享引用：shareKey 原样透传，提取码可空。 */
-data class SharedLinkRef(val shareKey: String, val sharePwd: String)
+data class SharedLinkRef(val shareKey: String, val sharePwd: String) {
+    override fun toString(): String = "SharedLinkRef(已隐藏)"
+}
 
 internal fun sharedSavePendingKey(shareKey: String): String {
     require(shareKey.isNotBlank() && shareKey.length <= 1024) { "分享标识无效" }
@@ -41,7 +43,9 @@ data class SharedLinkFile(
     val etag: String,
     val s3KeyFlag: String = "",
     val downloadUrl: String = "",
-)
+) {
+    override fun toString(): String = "SharedLinkFile(id=$id, isFolder=$isFolder, size=$size)"
+}
 
 data class SharedLinkPage(val files: List<SharedLinkFile>, val nextPage: Int)
 
@@ -102,12 +106,14 @@ internal suspend fun resolveSharedDownload(
 ): String {
     val id = file.id.toLongOrNull()
     require(!file.isFolder && id != null && id > 0 && file.size >= 0 && ref.shareKey.isNotBlank()) { "分享文件无效" }
-    fun usable(url: String): Boolean {
-        if (!MediaSourceRepository.isDirectMediaUrl(url)) return false
-        val parsed = url.toHttpUrlOrNull() ?: return false
-        return parsed.username.isEmpty() && parsed.password.isEmpty()
+    fun playableUrl(url: String): String? {
+        if (!MediaSourceRepository.isDirectMediaUrl(url)) return null
+        val parsed = url.toHttpUrlOrNull() ?: return null
+        if (parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) return null
+        // 与个人文件取源一致，使用 HTTPS，保留原始签名和查询参数。
+        return if (url.startsWith("http://")) "https://" + url.removePrefix("http://") else url
     }
-    if (!refresh && usable(file.downloadUrl)) return file.downloadUrl
+    if (!refresh) playableUrl(file.downloadUrl)?.let { return it }
     val result = request(buildJsonObject {
         put("shareKey", ref.shareKey)
         put("SharePwd", ref.sharePwd)
@@ -116,7 +122,7 @@ internal suspend fun resolveSharedDownload(
         put("s3keyFlag", file.s3KeyFlag)
         put("size", file.size)
     })
-    return result?.stringAny("DownloadURL", "DownloadUrl", "downloadUrl")?.takeIf(::usable)
+    return result?.stringAny("DownloadURL", "DownloadUrl", "downloadUrl")?.let(::playableUrl)
         ?: throw ApiException("该分享未提供可播放的下载链接")
 }
 

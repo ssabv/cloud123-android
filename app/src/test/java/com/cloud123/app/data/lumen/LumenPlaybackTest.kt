@@ -1,8 +1,8 @@
 package com.cloud123.app.data.lumen
 
-import com.cloud123.app.data.SaveResultPending
 import com.cloud123.app.data.SharedLinkFile
 import com.cloud123.app.data.SharedLinkRef
+import com.cloud123.app.data.normalizeSharedSelection
 import com.cloud123.app.data.parseSharedLinkPage
 import com.cloud123.app.data.resolveSharedDownload
 import com.cloud123.app.data.stringAny
@@ -26,8 +26,6 @@ internal class LumenPlaybackTest {
     private class Cloud : LumenCloud {
         val downloads = mutableListOf<Pair<String, Boolean>>()
         val reads = mutableListOf<Long>()
-        val saved = mutableListOf<Pair<Long, List<SharedLinkFile>>>()
-        var uncertain = false
         var failDownload = false
         var roots = listOf(
             SharedLinkFile("10", "Season 2", true, 0, ""),
@@ -52,13 +50,6 @@ internal class LumenPlaybackTest {
             if (failDownload) throw LumenError("未返回地址")
             return "https://example.org/media/${video.id}"
         }
-
-        override suspend fun save(ref: SharedLinkRef, roots: List<SharedLinkFile>, destination: Long) {
-            saved += destination to roots
-            if (uncertain) throw SaveResultPending("test")
-        }
-
-        override suspend fun clearPending(ref: SharedLinkRef) = error("不能自动解除保护")
     }
 
     @Test fun selectingSwitchingAndRetryingGetOnlyRequestedUrlsWithoutSaving() = runBlocking {
@@ -77,7 +68,33 @@ internal class LumenPlaybackTest {
         assertEquals("https://example.org/media/11", playlist.resolve(source.episodes.last(), false).url)
         playlist.resolve(source.episodes.last(), true)
         assertEquals(listOf("12" to false, "11" to false, "11" to true), cloud.downloads)
-        assertTrue(cloud.saved.isEmpty())
+        assertEquals(listOf(0L, 10L), cloud.reads)
+    }
+
+    @Test fun releaseYearFollowingATitleEndingInEIsNotAnEpisode() = runBlocking {
+        val cloud = Cloud().apply {
+            roots = listOf(
+                SharedLinkFile("10", "Example 2024 S02E11.mkv", false, 8, "eleven"),
+                SharedLinkFile("11", "Example 2024 S02E02.mkv", false, 9, "two"),
+            )
+        }
+        val player = LumenPlayback(cloud)
+        val selection = player.prepare(entry, ref)
+        assertEquals(listOf(2, 11), selection.videos.map { it.episode })
+        assertEquals(listOf("11", "10"), selection.videos.map { it.id })
+        assertTrue(cloud.downloads.isEmpty())
+        assertEquals(listOf(0L), cloud.reads)
+    }
+
+    @Test fun episodeOnlyDoesNotOverrideFolderSeasonAndUnnumberedPartsSortNaturally() = runBlocking {
+        val cloud = Cloud().apply { roots = listOf(SharedLinkFile("10", "第 5 季", true, 0, "")) }
+        val player = LumenPlayback(cloud)
+        assertEquals(5, player.prepare(entry, ref).videos.single { it.id == "14" }.season)
+        cloud.roots = listOf(
+            SharedLinkFile("10", "Part10.mp4", false, 20, "ten"),
+            SharedLinkFile("11", "Part2.mp4", false, 30, "two"),
+        )
+        assertEquals(listOf("11", "10"), player.prepare(entry, ref).videos.map { it.id })
     }
 
     @Test fun rejectsForeignSelectionAndNeverFallsBackToCopyOnDownloadFailure() = runBlocking {
@@ -91,36 +108,40 @@ internal class LumenPlaybackTest {
         assertTrue(cloud.downloads.isEmpty())
         assertTrue(runCatching { playlist.resolve(playlist.initial, false) }.isFailure)
         assertEquals(1, cloud.downloads.size)
-        assertTrue(cloud.saved.isEmpty())
+        assertEquals(listOf(0L, 10L), cloud.reads)
     }
 
-    @Test fun explicitSaveKeepsAllFoldersAndAttachmentsWithoutFlattening() = runBlocking {
+    @Test fun globalSelectionKeepsRootFoldersAndAttachmentsAndDropsCoveredEpisodes() = runBlocking {
         val cloud = Cloud()
-        assertEquals(2, LumenPlayback(cloud).saveAll(ref, "123"))
-        assertEquals(listOf(0L), cloud.reads)
-        assertEquals(123L to cloud.roots, cloud.saved.single())
+        val episode = cloud.children(ref, 10L).first()
+        val selected = normalizeSharedSelection(cloud.roots + episode) { cloud.children(ref, it.toLong()) }
+        assertEquals(cloud.roots, selected)
+        assertEquals(listOf(episode), normalizeSharedSelection(listOf(episode)) { error("不应读取目录") })
         assertTrue(cloud.downloads.isEmpty())
     }
 
-    @Test fun unconfirmedSaveDoesNotRetryAndDoesNotBlockDirectPlayback() = runBlocking {
-        val cloud = Cloud().apply { uncertain = true }
+    @Test fun displayNamesHideShareDetailsWithoutChangingDownloadSelection() = runBlocking {
+        val original = SharedLinkFile("15", "S02_E03.fixture.mp4", false, 30, "three")
+        val cloud = Cloud().apply { roots = listOf(original) }
         val player = LumenPlayback(cloud)
-        assertTrue(runCatching { player.saveAll(ref, "0") }.exceptionOrNull() is SaveResultPending)
         val options = player.prepare(entry, ref)
-        val playlist = player.playlist(options, options.videos.first())
-        assertEquals("https://example.org/media/14", playlist.resolve(playlist.initial, false).url)
-        assertEquals(1, cloud.saved.size)
+        val video = options.videos.single()
+        assertEquals(2, video.season)
+        assertEquals(3, video.episode)
+        assertFalse(video.name.contains(ref.shareKey))
+        assertEquals("video/mp4", playbackMimeTypeOf(video.name))
+        assertEquals(original, options.originals.single())
+        val playlist = player.playlist(options, video)
+        assertEquals("https://example.org/media/15", playlist.resolve(playlist.initial, false).url)
     }
 
-    @Test fun emptyShareInvalidTargetAndNonVideoDoNotWriteAnything() = runBlocking {
+    @Test fun emptyShareAndNonVideoDoNotRequestDownloads() = runBlocking {
         val cloud = Cloud().apply { roots = emptyList() }
         val player = LumenPlayback(cloud)
-        assertTrue(runCatching { player.saveAll(ref, "-1") }.isFailure)
-        assertTrue(cloud.reads.isEmpty())
-        assertTrue(runCatching { player.saveAll(ref, "0") }.isFailure)
+        assertTrue(runCatching { player.prepare(entry, ref) }.isFailure)
         cloud.roots = listOf(SharedLinkFile("42", "extra.srt", false, 1, "sub"))
         assertTrue(runCatching { player.prepare(entry, ref) }.isFailure)
-        assertTrue(cloud.saved.isEmpty())
+        assertTrue(cloud.downloads.isEmpty())
     }
 
     @Test fun shareRowsRetainLocationAndDownloadRequestsUseTheExactSelection() = runBlocking {
@@ -129,9 +150,11 @@ internal class LumenPlaybackTest {
         ).jsonObject
         val video = parseSharedLinkPage(response, 1).files.single()
         val expected = "https://example.org/stream.mp4?part=1%2B2"
-        val url = resolveSharedDownload(ref, video, false) { body ->
+        val protectedRef = ref.copy(sharePwd = "example")
+        val url = resolveSharedDownload(protectedRef, video, false) { body ->
             assertEquals("37", body.stringAny("fileId"))
             assertEquals("fixture", body.stringAny("shareKey"))
+            assertEquals(protectedRef.sharePwd, body.stringAny("SharePwd"))
             assertEquals("node", body.stringAny("s3keyFlag"))
             assertEquals("test", body.stringAny("etag"))
             assertEquals("91", body.stringAny("size"))
@@ -139,7 +162,10 @@ internal class LumenPlaybackTest {
         }
         assertEquals(expected, url)
         val listed = video.copy(downloadUrl = expected)
+        assertFalse(listed.toString().contains(expected))
         assertEquals(expected, resolveSharedDownload(ref, listed, false) { error("不重复取地址") })
+        val http = listed.copy(downloadUrl = expected.replaceFirst("https://", "http://"))
+        assertEquals(expected, resolveSharedDownload(ref, http, false) { error("保留签名参数") })
         val renewed = resolveSharedDownload(ref, listed, true) { buildJsonObject { put("DownloadUrl", "https://example.org/new") } }
         assertEquals("https://example.org/new", renewed)
     }

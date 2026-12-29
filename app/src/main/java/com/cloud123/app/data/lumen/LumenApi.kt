@@ -8,6 +8,7 @@ import com.cloud123.app.data.SharedLinkRef
 import com.cloud123.app.data.boolAny
 import com.cloud123.app.data.intAny
 import com.cloud123.app.data.longAny
+import com.cloud123.app.data.parseDateTime
 import com.cloud123.app.data.stringAny
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -23,7 +24,11 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
-internal class LumenSession(val bearer: String, val guest: Boolean, val expiresAt: Long)
+internal class LumenSession(val bearer: String, val guest: Boolean, val expiresAt: Long) {
+    fun isValid(): Boolean = expiresAt > System.currentTimeMillis() / 1000 &&
+        bearer.isNotBlank() && bearer.all { it.code in 33..126 } &&
+        (!guest || (bearer.startsWith("g1.") && bearer.length > 3))
+}
 internal class LumenIndex(val entries: List<LumenEntry>, val etag: String, val guest: Boolean)
 internal data class LumenQuota(val remaining: Int, val poolRemaining: Int, val day: String)
 
@@ -42,34 +47,32 @@ internal class LumenApi(http: OkHttpClient = Http.client) {
         if (passcode.isBlank()) throw LumenError("请输入光影阁口令")
         val request = request("/api/app/login").post(body("passcode", passcode)).build()
         val result = json(request)
-        val value = result.stringAny("token")
-        if (value.isBlank()) throw LumenError("口令登录未成功，请检查口令")
         quota = null
-        return LumenSession(value, false, expiry(result))
+        return LumenSession(result.stringAny("token"), false, expiry(result)).takeIf { it.isValid() }
+            ?: throw LumenError("口令登录未成功，请检查口令")
     }
 
     suspend fun guestSession(panToken: String): LumenSession {
         if (panToken.isBlank()) throw LumenError("123 登录已失效，请重新登录")
         quota = null
         val result = json(request("$GUEST/session").post(body("token", panToken)).build())
-        val value = result.stringAny("guestToken")
-        if (value.isBlank()) throw LumenError("游客登录未成功，请稍后重试")
-        return LumenSession(value, true, expiry(result))
+        return LumenSession(result.stringAny("guestToken"), true, expiry(result)).takeIf { it.isValid() }
+            ?: throw LumenError("游客登录未成功，请稍后重试")
     }
 
     suspend fun guestQuota(session: LumenSession): LumenQuota? {
-        if (!session.guest || !session.bearer.startsWith("g1.") || session.expiresAt <= System.currentTimeMillis() / 1000) {
-            throw LumenError("游客会话已失效，请使用口令登录")
-        }
+        if (!session.guest) throw LumenError("仅游客会话可查询游客额度")
         quota = null
         json(request("$GUEST/quota", session).build())
         return quota
     }
 
     private fun expiry(json: JsonObject): Long {
-        val now = System.currentTimeMillis() / 1000
-        return json.longAny("expiresAt").takeIf { it > now }
-            ?: (now + json.longAny("expiresIn").coerceIn(1, 31L * 86400))
+        // 已过期的绝对时间不能被 expiresIn 延长。仅在缺少绝对时间时使用有效时长。
+        val absolute = json.stringAny("expiresAt")
+        if (absolute.isNotBlank()) return parseDateTime(absolute) / 1000
+        val seconds = json.longAny("expiresIn").takeIf { it > 0 } ?: return 0
+        return System.currentTimeMillis() / 1000 + seconds.coerceAtMost(31L * 86400)
     }
 
     suspend fun index(session: LumenSession, previous: LumenIndex?): LumenIndex = withContext(Dispatchers.IO) {
@@ -105,6 +108,7 @@ internal class LumenApi(http: OkHttpClient = Http.client) {
         buildJsonObject { put(key, value) }.toString().toRequestBody(jsonType)
 
     private fun request(path: String, session: LumenSession? = null, id: String? = null): Request.Builder {
+        if (session != null && !session.isValid()) throw LumenError("光影阁登录已过期，请重新登录", 401)
         val url = (SITE + path).toHttpUrl().newBuilder().apply {
             if (id != null) addQueryParameter("id", id)
         }.build()

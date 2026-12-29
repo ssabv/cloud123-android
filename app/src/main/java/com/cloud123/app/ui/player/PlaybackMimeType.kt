@@ -7,13 +7,13 @@ internal fun playbackMimeTypeOf(name: String): String? = when (
 ) {
     "mkv" -> "video/x-matroska"
     "mp4" -> "video/mp4"
-    "mov" -> "video/quicktime"
+    "mov", "qt" -> "video/quicktime"
     "avi" -> "video/x-msvideo"
-    "ts" -> "video/mp2t"
+    "ts", "mts", "m2ts", "m2t" -> "video/mp2t"
     "webm" -> "video/webm"
     "flv" -> "video/x-flv"
     "wmv" -> "video/x-ms-wmv"
-    "mpg", "mpeg" -> "video/mpeg"
+    "mpg", "mpeg", "mpe" -> "video/mpeg"
     "m4v" -> "video/x-m4v"
     else -> null
 }

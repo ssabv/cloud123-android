@@ -45,7 +45,6 @@ import com.cloud123.app.data.lumen.LumenSession
 import com.cloud123.app.data.lumen.LumenSessionStore
 import com.cloud123.app.data.lumen.PanLumenCloud
 import com.cloud123.app.data.lumen.lumenImage
-import com.cloud123.app.data.lumen.lumenShareLink
 import com.cloud123.app.data.SharedLinkRef
 import com.cloud123.app.data.lumen.LumenAccess
 import com.cloud123.app.data.lumen.LumenPlaylist
@@ -137,7 +136,7 @@ internal fun GuangyingScreen(
     tmdbKey: String,
     onFilter: (String) -> Unit,
     onPlayShared: (LumenPlaylist) -> Unit,
-    onOpenSharedLink: (String) -> Unit,
+    onOpenSharedLink: (SharedLinkRef) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // 在挂载海报、额度和详情请求之前拦截旧版游客会话。
@@ -165,7 +164,7 @@ internal fun GuangyingScreen(
     LaunchedEffect(session, state.refresh) {
         if (session == null) return@LaunchedEffect
         val now = System.currentTimeMillis()
-        if (session.expiresAt <= now / 1000) {
+        if (!session.isValid()) {
             state.changeSession(null)
             state.error = "光影阁登录已过期，请重新登录"
             return@LaunchedEffect
@@ -317,7 +316,9 @@ private fun GuangyingLogin(state: GuangyingState, bottomClearance: Dp) {
         ) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                 Text(
-                    "继续后会将你的 123 云盘登录令牌发送给光影阁服务器进行验证。光影阁文档称该令牌不会被存储或记录；若担心触发风控，请仅使用口令登录。游客每天最多转存 3 个链接，整部剧按 1 个链接计。",
+                    "确认后，应用会把当前 123 云盘登录令牌发送给第三方光影阁（lumen.wg4k.com）验证。" +
+                        "持有这个令牌可以访问你的云盘。若不愿授权，请返回使用光影阁口令登录。" +
+                        "游客每天最多转存 3 个链接，整部剧按 1 个链接计，获取播放资源也可能占用额度。",
                     modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 )
                 TextButton(
@@ -334,7 +335,9 @@ private fun GuangyingLogin(state: GuangyingState, bottomClearance: Dp) {
                                     state.error = "请先登录 123 云盘后再使用游客模式"
                                     return@launch
                                 }
-                                state.changeSession(state.api.guestSession(panToken))
+                                val guest = state.api.guestSession(panToken)
+                                AppGraph.auth.ensureCurrent(panToken)
+                                state.changeSession(guest)
                             } catch (e: Exception) {
                                 state.error = state.failure(e, "游客登录失败，请检查网络后重试")
                             } finally {
@@ -389,11 +392,12 @@ private fun GuangyingDetail(
     session: LumenSession,
     entry: LumenEntry,
     onPlayShared: (LumenPlaylist) -> Unit,
-    onOpenSharedLink: (String) -> Unit,
+    onOpenSharedLink: (SharedLinkRef) -> Unit,
     modifier: Modifier,
 ) {
     val detail = state.detail ?: entry
     var picking by remember { mutableStateOf(false) }
+    var confirmTransfer by remember(entry.id) { mutableStateOf(false) }
     var progress by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var detailError by remember { mutableStateOf("") }
@@ -420,7 +424,7 @@ private fun GuangyingDetail(
         picking = false
         scope.launch {
             try {
-                val options = state.selection ?: state.playback.prepare(entry, share()).also { state.selection = it }
+                val options = state.selection ?: state.playback.prepare(detail, share()).also { state.selection = it }
                 val target = file ?: options.videos.singleOrNull()
                 if (target == null) {
                     picking = true
@@ -444,7 +448,7 @@ private fun GuangyingDetail(
             try {
                 val ref = share()
                 ensureActive()
-                onOpenSharedLink(lumenShareLink(ref))
+                onOpenSharedLink(ref)
             } catch (e: Exception) {
                 error = state.failure(e, "未能准备转存，请稍后重试")
             } finally {
@@ -454,7 +458,7 @@ private fun GuangyingDetail(
     }
 
     val close = { if (progress.isEmpty()) state.closeDetail() }
-    BackHandler(enabled = !picking, onBack = close)
+    BackHandler(enabled = !picking && !confirmTransfer, onBack = close)
     val item = detail.item
     val poster = lumenImage(item.posterPath, "w500")
     val multiple = state.selection?.let { it.videos.size > 1 } ?: (detail.fileCount > 1 || item.mediaType == "tv")
@@ -465,7 +469,9 @@ private fun GuangyingDetail(
             onOpenFolder = null, onRematch = null, onPlay = { play() },
             playEnabled = progress.isEmpty(),
             playLabel = if (multiple) "选集播放" else "直接播放",
-            onSaveShare = ::transfer,
+            onSaveShare = {
+                if (state.share == null) confirmTransfer = true else transfer()
+            },
             saveEnabled = progress.isEmpty(),
             additionalInfo = {
                 Column(Modifier.padding(top = Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
@@ -480,6 +486,21 @@ private fun GuangyingDetail(
                 }
             },
         )
+        if (confirmTransfer) {
+            OverlayDialog(show = true, title = "获取分享并选择转存内容？", onDismissRequest = { confirmTransfer = false }) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                    Text(
+                        "获取分享可能消耗光影阁额度，即使随后取消转存也可能计入。进入分享页后可全选或勾选部分内容，确认目标目录后才会转存。",
+                        modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                    )
+                    TextButton("继续", onClick = {
+                        confirmTransfer = false
+                        transfer()
+                    }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColorsPrimary())
+                    TextButton("取消", onClick = { confirmTransfer = false }, modifier = Modifier.fillMaxWidth())
+                }
+            }
+        }
         if (picking) {
             val options = state.selection ?: return@Box
             AppSheet(onDismiss = { picking = false }) {

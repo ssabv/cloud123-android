@@ -20,9 +20,8 @@ internal fun lumenAccess(
     if (expiresAt <= System.currentTimeMillis() / 1000) return LumenAccess.Passcode
     if (guest && !confirmed) return LumenAccess.NeedsConsent
     val value = readBearer() ?: return LumenAccess.Passcode
-    if (value.isBlank() || value.any { it.code !in 33..126 }) return LumenAccess.Passcode
-    if (guest && (!value.startsWith("g1.") || value.length <= 3)) return LumenAccess.Passcode
-    return LumenAccess.Ready(LumenSession(value, guest, expiresAt))
+    val session = LumenSession(value, guest, expiresAt)
+    return if (session.isValid()) LumenAccess.Ready(session) else LumenAccess.Passcode
 }
 
 /** 只保存光影阁签发的登录态。按账号隔离，不加入云盘设置备份。 */

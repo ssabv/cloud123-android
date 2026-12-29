@@ -148,7 +148,7 @@ internal class LumenApiTest {
             attempts++
             429 to """{"ok":false,"code":"QUOTA_EXCEEDED","error":"secret from upstream","quota":{"remaining":0}}"""
         }
-        val failure = runCatching { api.requestShare(LumenSession("demo", true, 0), "id") }.exceptionOrNull()
+        val failure = runCatching { api.requestShare(LumenSession("g1.example", true, Long.MAX_VALUE), "id") }.exceptionOrNull()
         assertTrue(failure is LumenError && failure.message!!.contains("额度"))
         assertFalse(failure!!.message!!.contains("secret"))
         assertEquals(0, api.quota?.remaining)
@@ -159,6 +159,8 @@ internal class LumenApiTest {
         val api = api { error("不应发起网络请求") }
         val expired = LumenSession("g1.example", true, 0)
         assertTrue(runCatching { api.guestQuota(expired) }.exceptionOrNull() is LumenError)
+        assertTrue(runCatching { api.index(expired, null) }.exceptionOrNull() is LumenError)
+        assertTrue(runCatching { api.requestShare(expired, "id") }.exceptionOrNull() is LumenError)
         val invalid = lumenAccess(guest = true, confirmed = true, expiresAt = Long.MAX_VALUE) { "invalid" }
         assertSame(LumenAccess.Passcode, invalid)
     }
@@ -180,10 +182,26 @@ internal class LumenApiTest {
             calls++
             401 to """{"ok":false,"code":"UNAUTHORIZED","error":"private response"}"""
         }
-        val failure = runCatching { api.index(LumenSession("demo", false, 0), null) }.exceptionOrNull()
+        val failure = runCatching { api.index(LumenSession("demo", false, Long.MAX_VALUE), null) }.exceptionOrNull()
         assertEquals(401, (failure as LumenError).status)
         assertFalse(failure.message.orEmpty().contains("private"))
         assertEquals(1, calls)
+    }
+
+    @Test fun loginRejectsMalformedOrExpiredGuestSessionsBeforeUse() = runBlocking {
+        val past = System.currentTimeMillis() / 1000 - 60
+        for (payload in listOf(
+            """{"guestToken":"invalid","expiresIn":3600}""",
+            """{"guestToken":"g1.","expiresIn":3600}""",
+            """{"guestToken":"g1.example","expiresAt":$past,"expiresIn":3600}""",
+            """{"guestToken":"g1.example","expiresIn":0}""",
+        )) {
+            val api = api { 200 to payload }
+            assertTrue(runCatching { api.guestSession("sample") }.exceptionOrNull() is LumenError)
+        }
+        val future = System.currentTimeMillis() / 1000 + 3600
+        val api = api { 200 to """{"guestToken":"g1.example","expiresAt":${future * 1000}}""" }
+        assertEquals(future, api.guestSession("sample").expiresAt)
     }
 
     @Test fun indexRejectsDuplicateIdsAndDetailCannotChangeTitleIdentity() {
@@ -195,12 +213,18 @@ internal class LumenApiTest {
         assertTrue(runCatching { parseLumenShare(mismatch, entry.id) }.isFailure)
     }
 
-    @Test fun sharedLinkRefBuildsCanonicalLinkForGlobalTransfer() {
-        val ref = SharedLinkRef("Example-Ab1", "demo")
-        val link = lumenShareLink(ref)
-        assertEquals("https://www.123pan.com/s/Example-Ab1?pwd=demo", link)
-        assertEquals(ref, com.cloud123.app.data.parseSharedLink(link))
-        assertEquals("https://www.123pan.com/s/Example-Ab1", lumenShareLink(ref.copy(sharePwd = "")))
+    @Test fun structuredSharePreservesItsFieldsWithoutPrintingThem() {
+        val response = Json.parseToJsonElement(
+            """{"share":{"shareKey":"Example-Ab1","pwd":"sample+value"}}""",
+        ).jsonObject
+        val ref = parseLumenShare(response, "example")
+        assertEquals(SharedLinkRef("Example-Ab1", "sample+value"), ref)
+        assertFalse(ref.toString().contains(ref.shareKey))
+        assertFalse(ref.toString().contains(ref.sharePwd))
+        val alternate = Json.parseToJsonElement(
+            """{"ShareKey":"Example-Ab1","SharePwd":"sample+value"}""",
+        ).jsonObject
+        assertEquals(ref, parseLumenShare(alternate, "example"))
     }
 
     @Test fun posterAndBackdropUseDocumentedSizesWithoutArbitraryHosts() {

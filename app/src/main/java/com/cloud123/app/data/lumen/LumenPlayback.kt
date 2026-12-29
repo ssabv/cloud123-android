@@ -1,13 +1,12 @@
 package com.cloud123.app.data.lumen
 
 import com.cloud123.app.core.AccountStorage
-import com.cloud123.app.core.ApiException
 import com.cloud123.app.core.FileCategory
 import com.cloud123.app.core.fileCategoryOf
 import com.cloud123.app.data.FolderUploadPlanner
 import com.cloud123.app.data.LibraryFile
-import com.cloud123.app.data.MAX_SHARED_SAVE_ITEMS
 import com.cloud123.app.data.MediaSource
+import com.cloud123.app.data.MediaSourceRepository
 import com.cloud123.app.data.SharedLinkApi
 import com.cloud123.app.data.SharedLinkFile
 import com.cloud123.app.data.SharedLinkRef
@@ -18,8 +17,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-internal const val LUMEN_FOLDER = "光影阁"
-
 /** 分享引用和临时下载地址不写进个人云盘文件历史。 */
 internal class LumenSelection(
     val entry: LumenEntry,
@@ -28,11 +25,10 @@ internal class LumenSelection(
     val originals: List<SharedLinkFile>,
 )
 
+/** 播放只读分享。写入和重复提交保护统一由全局分享页处理。 */
 internal interface LumenCloud {
     suspend fun children(ref: SharedLinkRef, parent: Long): List<SharedLinkFile>
     suspend fun download(ref: SharedLinkRef, video: SharedLinkFile, refresh: Boolean): String
-    suspend fun save(ref: SharedLinkRef, roots: List<SharedLinkFile>, destination: Long)
-    suspend fun clearPending(ref: SharedLinkRef)
 }
 
 internal class PanLumenCloud(
@@ -52,26 +48,6 @@ internal class PanLumenCloud(
     override suspend fun download(ref: SharedLinkRef, video: SharedLinkFile, refresh: Boolean): String {
         checkOwner()
         return links.downloadUrl(ref, video, refresh).also { checkOwner() }
-    }
-
-    override suspend fun clearPending(ref: SharedLinkRef) {
-        checkOwner()
-        links.clearSavePending(ref.shareKey, owner)
-    }
-
-    override suspend fun save(ref: SharedLinkRef, roots: List<SharedLinkFile>, destination: Long) {
-        checkOwner()
-        val task = links.save(ref, roots, destination, owner)
-        if (task.isEmpty()) return
-        try {
-            checkOwner()
-            links.awaitSave(task)
-        } catch (failure: ApiException) {
-            // 只有明确失败才解除保护。超时、取消或结果不明时不重复提交。
-            links.clearSavePending(ref.shareKey, owner)
-            throw failure
-        }
-        links.clearSavePending(ref.shareKey, owner)
     }
 }
 
@@ -104,7 +80,7 @@ internal class LumenPlayback(private val cloud: LumenCloud) {
     /** 浏览时不请求直链。递归读取文件夹，只为可播放的视频建立片单。 */
     suspend fun prepare(entry: LumenEntry, ref: SharedLinkRef): LumenSelection = withContext(Dispatchers.IO) {
         val rows = mutableMapOf<String, SharedLinkFile>()
-        val plan = FolderUploadPlanner.scan(FolderUploadPlanner.Node("0", LUMEN_FOLDER, true)) { parent ->
+        val plan = FolderUploadPlanner.scan(FolderUploadPlanner.Node("0", "分享根目录", true)) { parent ->
             cloud.children(ref, parent.toLong()).map { child ->
                 if (rows.put(child.id, child) != null) throw LumenError("资源包含重复文件，请刷新后重试")
                 FolderUploadPlanner.Node(child.id, child.name, child.isFolder)
@@ -114,37 +90,27 @@ internal class LumenPlayback(private val cloud: LumenCloud) {
             val file = rows.getValue(id)
             if (file.isFolder || fileCategoryOf(file.name) != FileCategory.VIDEO) return@mapNotNull null
             val (season, episode) = if (entry.item.mediaType == "tv") episodeNumbers(file.name, path) else 0 to 0
-            LibraryFile(file.id, file.name, file.etag, "", file.size, season, episode)
-        }.sortedWith(compareBy({ it.season }, { it.episode }, { it.name }))
+            val name = ref.displayLabel(file.name, "视频 " + file.id + "." + file.name.substringAfterLast('.'))
+            LibraryFile(file.id, name, file.etag, "", file.size, season, episode)
+        }.sortedWith(compareBy<LibraryFile>({ it.season }, { it.episode }).thenComparator { a, b ->
+            MediaSourceRepository.compareEpisodeNames(a.name, b.name)
+        })
         if (videos.isEmpty()) throw LumenError("该资源中没有可播放的视频")
         LumenSelection(entry, ref, videos, videos.map { rows.getValue(it.id) })
     }
 
     fun playlist(selection: LumenSelection, chosen: LibraryFile) = LumenPlaylist(selection, chosen, cloud)
-
-    /** 仅在用户明确选择转存后提交根层条目，服务端保留文件夹、子目录和非视频文件。 */
-    suspend fun saveAll(ref: SharedLinkRef, destination: String): Int = withContext(Dispatchers.IO) {
-        val target = destination.toLongOrNull()?.takeIf { it >= 0 } ?: throw LumenError("转存目录无效")
-        val roots = cloud.children(ref, 0)
-        if (roots.isEmpty()) throw LumenError("分享内没有可转存的内容")
-        if (roots.size > MAX_SHARED_SAVE_ITEMS) throw LumenError("分享顶层项目过多，无法一次转存")
-        currentCoroutineContext().ensureActive()
-        cloud.save(ref, roots, target)
-        roots.size
-    }
-
-    suspend fun clearPending(ref: SharedLinkRef) = withContext(Dispatchers.IO) { cloud.clearPending(ref) }
 }
 
-private val seasonPattern = Regex("""(?i)(?:season\s*|s|第\s*)(\d{1,2})(?:\s*季|\b|e\d)""")
-private val episodePattern = Regex("""(?i)e(?:p|pisode)?[ ._-]*(\d{1,4})(?!\d)|第\s*(\d{1,4})\s*[集话]""")
+private val seasonPattern = Regex("""(?i)(?:season[ ._-]*|s)(\d{1,2})(?=\b|_|e\d)|第\s*(\d{1,2})\s*季""")
+private val episodePattern = Regex("""(?i)(?<![a-z])e(?:p|pisode)?[ ._-]*(\d{1,4})(?!\d)|第\s*(\d{1,4})\s*[集话]""")
 private val bracketEpisode = Regex("""\[(\d{1,3})]""")
 private val numberedEpisode = Regex("""(?:^|[ ._-])(\d{1,3})$""")
 
 private fun episodeNumbers(name: String, path: List<String>): Pair<Int, Int> {
     val stem = name.substringBeforeLast('.')
     val season = (path + stem).asReversed().firstNotNullOfOrNull {
-        seasonPattern.find(it)?.groupValues?.get(1)?.toIntOrNull()
+        seasonPattern.find(it)?.groupValues?.drop(1)?.firstNotNullOfOrNull { n -> n.toIntOrNull() }
     } ?: 1
     val episode = (episodePattern.find(stem) ?: bracketEpisode.find(stem) ?: numberedEpisode.find(stem))
         ?.groupValues?.drop(1)?.firstNotNullOfOrNull { it.toIntOrNull() } ?: 0

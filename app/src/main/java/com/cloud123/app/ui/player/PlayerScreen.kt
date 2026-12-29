@@ -354,7 +354,7 @@ private fun PlayerRuntime(
             throw cancel
         } catch (error: Exception) {
             ui.loading = false
-            ui.error = error.userMessage("播放器初始化失败")
+            ui.error = if (sharedPlaylist != null) "播放器初始化失败" else error.userMessage("播放器初始化失败")
             return@LaunchedEffect
         }
         val engine = built.player
@@ -376,7 +376,7 @@ private fun PlayerRuntime(
         } catch (error: Exception) {
             ui.loading = false
             ui.buffering = false
-            ui.error = error.userMessage("播放器初始化失败")
+            ui.error = if (sharedPlaylist != null) "播放器初始化失败" else error.userMessage("播放器初始化失败")
         } finally {
             runCatching { saveProgress(engine) }
             if (player === engine) player = null

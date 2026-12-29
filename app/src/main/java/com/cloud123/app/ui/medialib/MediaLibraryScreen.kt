@@ -1,5 +1,6 @@
 package com.cloud123.app.ui.medialib
 
+import com.cloud123.app.data.SharedLinkRef
 import com.cloud123.app.data.lumen.LumenPlaylist
 import com.cloud123.app.ui.displayMessage
 import com.cloud123.app.ui.userMessage
@@ -143,7 +144,7 @@ internal class MediaLibraryTabs : ViewModel() {
 @Composable
 internal fun MediaLibraryScreen(
     onPlayShared: (LumenPlaylist) -> Unit,
-    onOpenSharedLink: (String) -> Unit,
+    onOpenSharedLink: (SharedLinkRef) -> Unit,
     bottomClearance: androidx.compose.ui.unit.Dp,
     onPlayMedia: (PanFile, String) -> Unit,
     onOpenFolder: (PanFile) -> Unit,
