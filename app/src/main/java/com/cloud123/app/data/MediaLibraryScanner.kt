@@ -2,6 +2,7 @@ package com.cloud123.app.data
 
 import com.cloud123.app.model.FilePage
 import com.cloud123.app.model.PanFile
+import com.cloud123.app.data.lumen.LUMEN_FOLDER
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
@@ -99,6 +100,7 @@ class MediaLibraryScanner(
         val result = mutableListOf<Candidate>()
         val root = listAll(rootId, MAX_ITEMS)
         root.forEach { entry ->
+            if (rootId == "0" && entry.isFolder && entry.name == LUMEN_FOLDER) return@forEach
             if (entry.name.startsWith(".") || entry.name in setOf("保险箱", "Transfer", "我的123备份")) return@forEach
             if (entry.isFolder && entry.name in categoryNames) {
                 // 分类目录可能是几千部的大库，必须翻页收集，不能只看第一页。
