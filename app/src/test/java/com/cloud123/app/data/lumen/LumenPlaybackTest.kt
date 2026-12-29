@@ -5,7 +5,7 @@ import com.cloud123.app.data.SharedLinkRef
 import com.cloud123.app.data.SharedVideo
 import com.cloud123.app.data.normalizeSharedSelection
 import com.cloud123.app.data.parseSharedLinkPage
-import com.cloud123.app.data.resolveSharedDownload
+import com.cloud123.app.data.resolveSharedDownloads
 import com.cloud123.app.data.stringAny
 import com.cloud123.app.ui.player.playbackMimeTypeOf
 import kotlinx.coroutines.runBlocking
@@ -155,7 +155,7 @@ internal class LumenPlaybackTest {
         val video = parseSharedLinkPage(response, 1).files.single()
         val expected = "https://example.org/stream.mp4?part=1%2B2"
         val protectedRef = ref.copy(sharePwd = "example")
-        val url = resolveSharedDownload(protectedRef, video, false) { body ->
+        val url = resolveSharedDownloads(protectedRef, video, false) { body ->
             assertEquals("37", body.stringAny("fileId"))
             assertEquals("fixture", body.stringAny("shareKey"))
             assertEquals(protectedRef.sharePwd, body.stringAny("SharePwd"))
@@ -164,25 +164,25 @@ internal class LumenPlaybackTest {
             assertEquals("91", body.stringAny("size"))
             buildJsonObject { put("DownloadURL", expected) }
         }
-        assertEquals(expected, url)
+        assertEquals(expected, url.single().url.toString())
         val listed = video.copy(downloadUrl = expected)
         assertFalse(listed.toString().contains(expected))
-        assertEquals(expected, resolveSharedDownload(ref, listed, false) { error("不重复取地址") })
+        assertEquals(expected, resolveSharedDownloads(ref, listed, false) { error("不重复取地址") }.single().url.toString())
         val http = listed.copy(downloadUrl = expected.replaceFirst("https://", "http://"))
-        assertEquals(expected, resolveSharedDownload(ref, http, false) { error("保留签名参数") })
-        val renewed = resolveSharedDownload(ref, listed, true) { buildJsonObject { put("DownloadUrl", "https://example.org/new") } }
-        assertEquals("https://example.org/new", renewed)
+        assertEquals(expected, resolveSharedDownloads(ref, http, false) { error("保留签名参数") }.single().url.toString())
+        val renewed = resolveSharedDownloads(ref, listed, true) { buildJsonObject { put("DownloadUrl", "https://example.org/new") } }
+        assertEquals("https://example.org/new", renewed.single().url.toString())
     }
 
     @Test fun foldersThumbnailsAndNonNetworkAddressesCannotBecomeMediaSources() = runBlocking {
         val file = SharedLinkFile("42", "a.mp4", false, 1, "example")
         for (url in listOf("", "file:///tmp/demo", "https://example.org/img_24_24", "https://example.org/a?trade_key=thumb")) {
             assertTrue(runCatching {
-                resolveSharedDownload(ref, file, false) { buildJsonObject { put("DownloadURL", url) } }
+                resolveSharedDownloads(ref, file, false) { buildJsonObject { put("DownloadURL", url) } }
             }.isFailure)
         }
         assertTrue(runCatching {
-            resolveSharedDownload(ref, file.copy(isFolder = true), false) { throw AssertionError("不请求目录") }
+            resolveSharedDownloads(ref, file.copy(isFolder = true), false) { throw AssertionError("不请求目录") }
         }.exceptionOrNull() is IllegalArgumentException)
     }
 }

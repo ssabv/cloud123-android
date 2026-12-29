@@ -87,7 +87,7 @@ internal fun parseSharedLinkPage(data: JsonObject, page: Int, limit: Int = 100, 
             size = size,
             etag = item.stringAny("Etag", "etag", "ETag"),
             s3KeyFlag = item.stringAny("S3KeyFlag", "s3KeyFlag", "s3keyFlag"),
-            downloadUrl = item.stringAny("DownloadUrl", "DownloadURL", "downloadUrl"),
+            downloadUrl = item.sharedDownloadUrls().firstOrNull().orEmpty(),
             parentId = parentId,
         )
     }
@@ -97,15 +97,15 @@ internal fun parseSharedLinkPage(data: JsonObject, page: Int, limit: Int = 100, 
 }
 
 /** 只在选中视频后解析分享直链。分享文件 ID 不能发给个人文件下载接口。 */
-internal suspend fun resolveSharedDownload(
+internal suspend fun resolveSharedDownloads(
     ref: SharedLinkRef,
     file: SharedLinkFile,
     refresh: Boolean,
     request: suspend (JsonObject) -> JsonObject?,
-): String {
+): List<SharedAddress> {
     val id = file.id.toLongOrNull()
     require(!file.isFolder && id != null && id > 0 && file.size >= 0 && ref.shareKey.isNotBlank()) { "分享文件无效" }
-    if (!refresh) sharedDownloadAddress(file.downloadUrl)?.let { return it.toString() }
+    if (!refresh) sharedDownloadAddress(file.downloadUrl)?.let { return listOf(it) }
     val result = request(buildJsonObject {
         put("shareKey", ref.shareKey)
         put("SharePwd", ref.sharePwd)
@@ -114,9 +114,9 @@ internal suspend fun resolveSharedDownload(
         put("s3keyFlag", file.s3KeyFlag)
         put("size", file.size)
     })
-    return result?.stringAny("DownloadURL", "DownloadUrl", "downloadUrl", "redirect_url")
-        ?.let(::sharedDownloadAddress)?.toString()
-        ?: throw SharedVideoError("该分享未提供可播放的下载链接")
+    return result?.sharedAddresses().orEmpty().ifEmpty {
+        throw SharedVideoError("分享下载接口未返回有效直链或调度节点")
+    }
 }
 
 /**

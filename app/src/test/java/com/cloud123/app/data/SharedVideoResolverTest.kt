@@ -3,6 +3,8 @@ package com.cloud123.app.data
 import java.util.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
@@ -21,7 +23,7 @@ class SharedVideoResolverTest {
     private val video = SharedLinkFile("37", "episode.mkv", false, 4096, "fixture")
     private val headers = mapOf(
         "User-Agent" to "test",
-        "Referer" to "https://yun.123pan.com/",
+        "Referer" to "https://www.123pan.com/",
         "Accept-Encoding" to "identity",
     )
     private val mp4 = byteArrayOf(0, 0, 0, 24) + "ftypisom".toByteArray()
@@ -30,7 +32,10 @@ class SharedVideoResolverTest {
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             assertEquals("GET", request.method)
-            assertEquals("bytes=0-8191", request.header("Range"))
+            assertEquals(headers["User-Agent"], request.header("User-Agent"))
+            assertEquals(headers["Referer"], request.header("Referer"))
+            assertEquals("identity", request.header("Accept-Encoding"))
+            assertTrue(request.header("Range") in listOf(null, "bytes=0-"))
             assertNull(request.header("Authorization"))
             assertNull(request.header("Cookie"))
             assertTrue(request.isHttps)
@@ -38,6 +43,9 @@ class SharedVideoResolverTest {
         }.build()
         return SharedVideoResolver(client, headers)
     }
+
+    private suspend fun SharedVideoResolver.resolve(url: String, size: Long) =
+        resolve(listOf(requireNotNull(sharedDownloadAddress(url))), size)
 
     private fun response(text: String, code: Int = 200) =
         Response.Builder().code(code).body(text.toResponseBody())
@@ -58,7 +66,7 @@ class SharedVideoResolverTest {
                 2 -> response("", 302).header("Location", "/video?s=a%2Bb%2Fc%3D")
                 3 -> {
                     assertEquals(final, request.url.toString())
-                    assertEquals("https://share.example.org/", request.header("Referer"))
+                    assertNull(request.header("Range"))
                     Response.Builder().code(206).header("Content-Range", "bytes 0-11/4096")
                         .body(mp4.toResponseBody())
                 }
@@ -69,7 +77,7 @@ class SharedVideoResolverTest {
         assertEquals(3, calls)
         assertEquals(final, result.url)
         assertEquals("video/mp4", result.mimeType)
-        assertEquals(headers + ("Referer" to "https://share.example.org/"), result.headers)
+        assertEquals(headers, result.headers)
         assertFalse(result.toString().contains(final))
     }
 
@@ -92,6 +100,122 @@ class SharedVideoResolverTest {
         assertEquals(1, downloads)
         assertEquals("video/x-matroska", result.mimeType)
         assertEquals(headers, result.headers)
+    }
+
+    @Test fun forbiddenGetRetriesOpenRangeAndPreservesSeekHeadersInMedia3() = runBlocking {
+        val seen = mutableListOf<String?>()
+        val resolver = resolver { request ->
+            seen += request.header("Range")
+            when (seen.size) {
+                1 -> response("denied", 403)
+                2 -> response("", 307).header("Location", "http://cdn.example.org/video?a=1%2B2")
+                else -> Response.Builder().code(206).header("Content-Range", "bytes 0-11/4096")
+                    .header("Content-Type", "application/json").body(mp4.toResponseBody())
+            }
+        }
+        val result = resolver.resolve("https://dispatch.example.org/video", video.size)
+        assertEquals(listOf(null, "bytes=0-", "bytes=0-"), seen)
+        assertEquals("https://cdn.example.org/video?a=1%2B2", result.url)
+        assertEquals("video/mp4", result.mimeType)
+        assertEquals(headers + ("Range" to "bytes=0-"), result.headers)
+
+        val playback = sharedPlaybackHttp(OkHttpClient(), result.headers).newBuilder()
+            .addInterceptor { chain ->
+                val request = chain.request()
+                assertEquals(listOf("identity"), request.headers("Accept-Encoding"))
+                assertEquals("test", request.header("User-Agent"))
+                assertEquals(headers["Referer"], request.header("Referer"))
+                assertNull(request.header("Authorization"))
+                assertNull(request.header("Cookie"))
+                response("").request(request).message("test").protocol(Protocol.HTTP_1_1).build()
+            }.build()
+        for (range in listOf(null, "bytes=1024-", "bytes=300-499")) {
+            val request = Request.Builder().url(result.url).header("Accept-Encoding", "identity")
+                .apply { if (range != null) header("Range", range) }.build()
+            playback.newCall(request).execute().use {
+                assertEquals(listOf(range ?: "bytes=0-"), it.request.headers("Range"))
+            }
+        }
+    }
+
+    @Test fun dispatchNodesPreferNativeHttpsAndFailOverWithoutRefreshingTheShare() = runBlocking {
+        val nodes = """{"downloadPath":"/f?v=a%2Bb%3D","dispatchList":[
+            {"prefix":"http://upgraded.example.org"},
+            {"prefix":"https://bad.example.org/"},
+            {"Prefix":"https://bad.example.org"},
+            {"Prefix":"https://good.example.org"}
+        ]}"""
+        for (viaRedirect in listOf(false, true)) {
+            val attempts = mutableListOf<String>()
+            val resolver = resolver { request ->
+                attempts += request.url.host
+                when (request.url.host) {
+                    "dispatch.example.org" -> response("""{"data":$nodes}""")
+                    "bad.example.org" -> response("denied", 403)
+                    "good.example.org" -> {
+                        assertNull(request.header("Range"))
+                        assertEquals("v=a%2Bb%3D", request.url.encodedQuery)
+                        Response.Builder().code(200).body(mp4.toResponseBody())
+                    }
+                    else -> error("不应使用明文候选")
+                }
+            }
+            var downloads = 0
+            val result = verifiedSharedVideo(ref, video.copy(size = mp4.size.toLong()), false, resolver::resolve) {
+                downloads++
+                if (viaRedirect) buildJsonObject { put("DownloadURL", "https://dispatch.example.org/start") }
+                else Json.parseToJsonElement(nodes).jsonObject
+            }
+            assertEquals(1, downloads)
+            assertEquals(listOf("bad.example.org", "bad.example.org", "good.example.org"), attempts.takeLast(3))
+            assertEquals("https://good.example.org/f?v=a%2Bb%3D", result.url)
+            assertNull(result.headers["Range"])
+        }
+    }
+
+    @Test fun aDeniedWrappedTargetCanStillUseTheOriginalDispatcher() = runBlocking {
+        val inner = Base64.getEncoder().encodeToString("https://expired.example.org/signed".toByteArray())
+        val outer = "https://download.example.org/download-v2?params=$inner"
+        val final = "https://cdn.example.org/media?params=$inner"
+        val resolver = resolver { request ->
+            when (request.url.host) {
+                "expired.example.org" -> response("", 403)
+                "download.example.org" -> response("""{"DownloadURL":"","downloadUrl":"$final"}""")
+                "cdn.example.org" -> Response.Builder().code(200).body(mp4.toResponseBody())
+                else -> error("未知节点")
+            }
+        }
+        assertEquals(final, resolver.resolve(outer, mp4.size.toLong()).url)
+    }
+
+    @Test fun diagnosticIsLocalAndDistinguishesAnUpgradedRedirectFromTheShareApi() = runBlocking {
+        val resolver = resolver { request ->
+            if (request.url.host == "first.example.org") {
+                response("", 302).header("Location", "http://node.example.org/hidden?secret=private")
+            } else response("<Error><Code>SignatureDoesNotMatch</Code>private</Error>", 403)
+        }
+        val failure = runCatching {
+            verifiedSharedVideo(ref, video.copy(downloadUrl = "https://first.example.org/file"), false, resolver::resolve) {
+                throw com.cloud123.app.core.ApiException("private", 401)
+            }
+        }.exceptionOrNull()
+        assertTrue(failure is SharedVideoError)
+        val message = failure!!.message.orEmpty()
+        for (expected in listOf("调度第1跳", "HTTP 转 HTTPS", "HTTP 403", "签名不匹配", "分享取链", "401")) {
+            assertTrue(message, expected in message)
+        }
+        for (secret in listOf("example.org", "hidden", "private", "secret", "<Error>")) assertFalse(secret in message)
+    }
+
+    @Test fun aBranchingDispatchHasOneRequestBudget() = runBlocking {
+        var calls = 0
+        val resolver = resolver {
+            calls++
+            response("""{"redirectUrl":"/a$calls","downloadUrl":"/b$calls"}""")
+        }
+        val failure = runCatching { resolver.resolve("https://example.org/media", video.size) }.exceptionOrNull()
+        assertTrue(failure is SharedVideoError)
+        assertTrue(calls in 1..12)
     }
 
     @Test fun rejectsNonVideoAndWrongFileEvenOnHttpSuccess() = runBlocking {

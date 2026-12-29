@@ -84,6 +84,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -112,6 +113,8 @@ import com.cloud123.app.data.MediaSource
 import com.cloud123.app.data.MediaSourceRepository
 import com.cloud123.app.data.PlaybackRecord
 import com.cloud123.app.data.SharedVideoError
+import com.cloud123.app.data.sharedFailureReason
+import com.cloud123.app.data.sharedPlaybackHttp
 import com.cloud123.app.model.PanFile
 import com.cloud123.app.ui.theme.FontSize
 import com.cloud123.app.ui.theme.Radius
@@ -276,7 +279,7 @@ private fun PlayerRuntime(
                 ui.loading = false
                 ui.error = when {
                     it is SharedVideoError -> it.message.orEmpty()
-                    sharedPlaylist != null -> "获取分享播放地址失败，请重试或检查分享是否有效"
+                    sharedPlaylist != null -> "分享取链 · ${sharedFailureReason(it)}"
                     else -> it.userMessage("未找到可播放直链")
                 }
             }
@@ -1381,8 +1384,7 @@ private fun buildPlayer(
     onBandwidth: (Long) -> Unit,
 ): BuiltPlayer {
     val dataSourceFactory = if (requestHeaders.isNotEmpty()) {
-        // Media3 自行添加 Range 和 Accept-Encoding，避免重复头影响分段读取。
-        OkHttpDataSource.Factory(AppGraph.http).setDefaultRequestProperties(requestHeaders - "Accept-Encoding")
+        OkHttpDataSource.Factory(sharedPlaybackHttp(AppGraph.http, requestHeaders))
     } else com.cloud123.app.data.PlaybackCache.factory(context, cacheLevel)
     // GB 档位落盘缓存；解码前堆内存缓冲独立限制，避免大缓存导致 OOM。
     val maxBufferMs = (cacheLevel.readaheadSeconds * 1000).coerceIn(30_000, 60_000)
@@ -1498,7 +1500,13 @@ private fun buildPlayer(
             if (onSourceError(error.errorCode)) return
             ui.loading = false
             ui.buffering = false
-            ui.error = friendlyPlaybackError(error)
+            ui.error = if (requestHeaders.isEmpty()) friendlyPlaybackError(error) else {
+                val status = generateSequence<Throwable>(error) { it.cause }.take(8)
+                    .filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
+                val mode = if ("Range" in requestHeaders) "Range 0-" else "普通 GET"
+                val http = status?.let { " · HTTP $it" }.orEmpty()
+                "${friendlyPlaybackError(error)}\nMedia3 ${error.errorCode} · 起播 $mode$http"
+            }
         }
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {
