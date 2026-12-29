@@ -211,7 +211,7 @@ internal fun GuangyingScreen(
         }
     }
     if (session != null && selected != null) {
-        GuangyingDetail(state, session, selected, onPlayShared, onOpenSharedLink, modifier)
+        GuangyingDetail(state, session, selected, tmdbKey, onPlayShared, onOpenSharedLink, modifier)
         return
     }
     PageScaffold(
@@ -435,6 +435,7 @@ private fun GuangyingDetail(
     state: GuangyingState,
     session: LumenSession,
     entry: LumenEntry,
+    tmdbKey: String,
     onPlayShared: (LumenPlaylist) -> Unit,
     onOpenSharedLink: (SharedLinkRef) -> Unit,
     modifier: Modifier,
@@ -452,6 +453,27 @@ private fun GuangyingDetail(
             state.detail = state.api.detail(session, entry)
         } catch (e: Exception) {
             detailError = state.failure(e, "详情加载失败，已显示海报墙中的信息")
+        }
+    }
+
+    // 仅给已打开且缺少横幅的详情补图，不按标题猜测，也不阻塞播放。
+    LaunchedEffect(entry.id, state.detail, tmdbKey) {
+        val loaded = state.detail ?: return@LaunchedEffect
+        val item = loaded.item
+        if (tmdbKey.isBlank() || item.tmdbId <= 0 || lumenImage(item.backdropPath, "w780").isNotEmpty()) {
+            return@LaunchedEffect
+        }
+        try {
+            val path = state.scrapeLimit.withPermit {
+                AppGraph.tmdb.details(tmdbKey, item.tmdbId, item.mediaType).backdropPath
+            }
+            if (lumenImage(path, "w780").isNotBlank() && state.detail === loaded) {
+                state.detail = loaded.copy(item = item.copy(backdropPath = path))
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            // 没有可用横幅时由媒体库详情组件使用海报。
         }
     }
 
@@ -508,11 +530,11 @@ private fun GuangyingDetail(
     val posterPath = if (state.posterFailures.blocked(lumenImage(item.posterPath, "w342"))) {
         entry.item.posterPath
     } else item.posterPath
-    val poster = lumenImage(posterPath, "w500")
     val multiple = state.selection?.let { it.videos.size > 1 } ?: (detail.fileCount > 1 || item.mediaType == "tv")
     Box(modifier.fillMaxSize().background(MiuixTheme.colorScheme.background)) {
         MediaDetailContent(
-            item = item, image = lumenImage(item.backdropPath, "w1280").ifBlank { poster }, poster = poster,
+            item = item.copy(posterPath = posterPath),
+            imageUrl = ::lumenImage,
             continuation = null, recordFor = { null }, onBack = close,
             onOpenFolder = null, onRematch = null, onPlay = { play() },
             playEnabled = progress.isEmpty(),

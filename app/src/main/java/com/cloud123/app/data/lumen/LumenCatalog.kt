@@ -83,7 +83,9 @@ private fun JsonObject.toEntry(previous: LumenEntry? = null): LumenEntry {
         originalTitle = stringAny("originalTitle", "titleOriginal", "titleEn").ifBlank { old?.originalTitle.orEmpty() },
         year = stringAny("year").ifBlank { old?.year.orEmpty() },
         posterPath = stringAny("posterUrl").ifBlank { old?.posterPath.orEmpty() },
-        backdropPath = stringAny("backdropUrl").ifBlank { old?.backdropPath.orEmpty() },
+        backdropPath = listOf("backdropUrl", "backdropPath", "backdrop_path")
+            .map { stringAny(it).trim() }
+            .firstOrNull { lumenImage(it, "w780").isNotBlank() } ?: old?.backdropPath.orEmpty(),
         overview = stringAny("overview").ifBlank { old?.overview.orEmpty() },
         rating = rating().takeIf { it > 0 } ?: old?.rating ?: 0.0,
         genres = this["genres"].label().ifBlank { old?.genres.orEmpty() },

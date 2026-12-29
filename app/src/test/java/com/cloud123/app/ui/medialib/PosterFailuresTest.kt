@@ -1,10 +1,25 @@
 package com.cloud123.app.ui.medialib
 
+import com.cloud123.app.data.lumen.lumenImage
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PosterFailuresTest {
+    @Test fun detailsUseTheSameBackdropOrderAndFallBackToTheWallPoster() {
+        val posters = listOf("https://img.wg4k.com/w500/cover.webp", "https://img.wg4k.com/w342/cover.webp")
+        assertEquals(
+            listOf("https://img.wg4k.com/w780/view.webp", "https://img.wg4k.com/w1280/view.webp") + posters,
+            detailBackgrounds("b:view.jpg", "p:cover.jpg", ::lumenImage),
+        )
+        assertEquals(posters, detailBackgrounds("", "p:cover.jpg", ::lumenImage))
+        assertEquals(
+            "https://image.tmdb.org/t/p/w780/scene.jpg",
+            detailBackgrounds("/scene.jpg", "/poster.jpg", ::lumenImage).first(),
+        )
+    }
+
     @Test fun badPostersAndLookupsAreSuppressedUntilRefreshOrExpiry() {
         var time = 0L
         val failures = PosterFailures { time }

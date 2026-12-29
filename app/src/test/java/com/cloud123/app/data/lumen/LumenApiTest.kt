@@ -244,6 +244,14 @@ internal class LumenApiTest {
         assertEquals(ref, parseLumenShare(alternate, "example"))
     }
 
+    @Test fun detailBackdropAcceptsPathAliasesAndKeepsIndexImageOnInvalidOverride() {
+        val entry = parseLumenIndex(indexJson.toByteArray()).single()
+        fun detail(fields: String) = parseLumenDetail(Json.parseToJsonElement(fields).jsonObject, entry).item
+        assertEquals("/wide.jpg", detail("""{"backdropUrl":"","backdrop_path":"/wide.jpg"}""").backdropPath)
+        assertEquals("b:wide.jpg", detail("""{"detail":{"backdropPath":"b:wide.jpg"}}""").backdropPath)
+        assertEquals("b:scene.png", detail("""{"backdropUrl":"https://example.org/file.jpg"}""").backdropPath)
+    }
+
     @Test fun posterAndBackdropUseDocumentedSizesWithoutArbitraryHosts() {
         assertEquals("https://img.wg4k.com/w342/cover.webp", lumenImage("p:cover.jpg", "w342"))
         assertEquals("https://img.wg4k.com/w1280/view.webp", lumenImage("b:view.png", "w1280"))

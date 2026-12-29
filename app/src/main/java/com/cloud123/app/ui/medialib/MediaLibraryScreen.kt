@@ -856,11 +856,6 @@ private fun MediaDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     var rematchOpen by remember(item.key) { mutableStateOf(false) }
-    val image = when {
-        item.backdropPath.isNotBlank() -> TmdbApi.posterUrl(item.backdropPath, "w780")
-        item.posterPath.isNotBlank() -> TmdbApi.posterUrl(item.posterPath, "w500")
-        else -> ""
-    }
     val playback = remember { AppGraph.playback }
     val playbackRevision by playback.revision.collectAsState()
     val history by produceState<List<PlaybackRecord>>(emptyList(), playbackRevision) { value = playback.list() }
@@ -875,7 +870,6 @@ private fun MediaDetailScreen(
     Box(modifier.fillMaxSize().background(MiuixTheme.colorScheme.background)) {
         MediaDetailContent(
             item = item,
-            image = image,
             continuation = continuation,
             recordFor = { id -> playbackByFileId[id] },
             onBack = onBack,
@@ -1351,23 +1345,37 @@ internal fun MediaLibraryContent(
     }
 }
 
+/** 详情页优先使用横幅，加载失败时依次尝试另一尺寸和海报墙已有的封面。 */
+internal fun detailBackgrounds(
+    backdropPath: String,
+    posterPath: String,
+    imageUrl: (String, String) -> String,
+): List<String> = listOf(
+    imageUrl(backdropPath, "w780"),
+    imageUrl(backdropPath, "w1280"),
+    imageUrl(posterPath, "w500"),
+    imageUrl(posterPath, "w342"),
+).filter(String::isNotBlank).distinct()
+
 @Composable
 internal fun MediaDetailContent(
     item: LibraryItem,
-    image: String,
     continuation: PlaybackRecord?,
     recordFor: (String) -> PlaybackRecord?,
     onBack: () -> Unit,
     onPlay: (LibraryFile?) -> Unit,
     onOpenFolder: (() -> Unit)?,
     onRematch: (() -> Unit)?,
-    poster: String = TmdbApi.posterUrl(item.posterPath, "w342"),
+    imageUrl: (String, String) -> String = { path, size -> TmdbApi.posterUrl(path, size) },
     playLabel: String = if (continuation != null) "继续播放" else "播放",
     playEnabled: Boolean = true,
     onSaveShare: (() -> Unit)? = null,
     saveEnabled: Boolean = true,
     additionalInfo: @Composable () -> Unit = {},
 ) {
+    val backgrounds = detailBackgrounds(item.backdropPath, item.posterPath, imageUrl)
+    var backgroundIndex by remember(item.key, backgrounds) { mutableStateOf(0) }
+    val poster = imageUrl(item.posterPath, "w342")
     var overviewExpanded by remember(item.key) { mutableStateOf(false) }
     val seasonGroups = remember(item.files) { groupLibraryFilesBySeason(item.files) }
     var openSeason by remember(item.key, seasonGroups.map { it.season }) {
@@ -1384,8 +1392,8 @@ internal fun MediaDetailContent(
                     Modifier.fillMaxWidth().height(236.dp)
                         .background(MiuixTheme.colorScheme.secondaryContainer),
                 ) {
-                    if (image.isNotBlank()) {
-                        MediaPoster(image, item.title)
+                    backgrounds.getOrNull(backgroundIndex)?.let { image ->
+                        MediaPoster(image, item.title) { backgroundIndex++ }
                     }
                     Box(
                         Modifier.fillMaxSize().background(
