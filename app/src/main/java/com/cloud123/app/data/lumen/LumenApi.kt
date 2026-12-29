@@ -9,6 +9,7 @@ import com.cloud123.app.data.boolAny
 import com.cloud123.app.data.intAny
 import com.cloud123.app.data.longAny
 import com.cloud123.app.data.parseDateTime
+import com.cloud123.app.data.sharedQuery
 import com.cloud123.app.data.stringAny
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -82,7 +83,7 @@ internal class LumenApi(http: OkHttpClient = Http.client) {
         }.build()
         CancellableHttp.use(client.newCall(request)) { response, job ->
             if (response.code == 304 && cached != null) return@use cached
-            if (!response.isSuccessful) throw failure(response.code, errorBody(response))
+            if (!response.isSuccessful) throw failure(response.code, errorBody(response), session.guest)
             val bytes = response.body?.byteStream()?.use { input ->
                 BoundedInput.read(input, 32L * 1024 * 1024) { job.ensureActive() }
             } ?: throw LumenError("光影阁索引为空")
@@ -101,7 +102,7 @@ internal class LumenApi(http: OkHttpClient = Http.client) {
         } else {
             request("/api/transfer", session, id).header("Origin", SITE).post(ByteArray(0).toRequestBody())
         }
-        return parseLumenShare(json(request.build()), id)
+        return sharedQuery { parseLumenShare(json(request.build()), id) }
     }
 
     private fun body(key: String, value: String) =
@@ -123,14 +124,15 @@ internal class LumenApi(http: OkHttpClient = Http.client) {
 
     private suspend fun json(request: Request): JsonObject =
         CancellableHttp.use(client.newCall(request)) { response, job ->
-            if (!response.isSuccessful) throw failure(response.code, errorBody(response))
+            val guest = request.url.encodedPath.startsWith("$GUEST/")
+            if (!response.isSuccessful) throw failure(response.code, errorBody(response), guest)
             val text = response.body?.byteStream()?.use { input ->
                 BoundedInput.read(input, 4L * 1024 * 1024) { job.ensureActive() }.toString(Charsets.UTF_8)
             }.orEmpty()
             BackupValidation.depth(text, 48)
             val result = Json.parseToJsonElement(text).jsonObject
-            if ("ok" in result && !result.boolAny("ok")) throw failure(response.code, result)
-            updateQuota(result)
+            if ("ok" in result && !result.boolAny("ok")) throw failure(response.code, result, guest)
+            if (guest) updateQuota(result)
             result
         }
 
@@ -146,9 +148,9 @@ internal class LumenApi(http: OkHttpClient = Http.client) {
     }.getOrNull()
 
     // 不回显服务端原文，避免透出分享信息、口令或令牌。
-    private fun failure(status: Int, response: JsonObject?): LumenError {
-        updateQuota(response)
-        val reason = when (response?.stringAny("code")) {
+    private fun failure(status: Int, response: JsonObject?, guest: Boolean): LumenError {
+        if (guest) updateQuota(response)
+        val reason = when (response?.takeIf { guest }?.stringAny("code")) {
             "QUOTA_EXCEEDED" -> "今日个人转存额度已用完，上海时间零点重置"
             "POOL_EXCEEDED" -> "今日游客总额度已用完，上海时间零点重置"
             else -> when (status) {

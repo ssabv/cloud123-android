@@ -103,6 +103,8 @@ import com.cloud123.app.ui.theme.Control
 import com.cloud123.app.ui.theme.FontSize
 import com.cloud123.app.ui.theme.Radius
 import com.cloud123.app.ui.theme.Space
+import java.net.SocketTimeoutException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 private data class SelectedSharedFile(
@@ -114,6 +116,7 @@ private data class SelectedSharedFile(
 /** 自动打开的分享不回显上游错误，避免其中包含地址或提取码。 */
 internal fun Throwable.shareFailureMessage(hideDetails: Boolean, fallback: String): String {
     if (this is kotlinx.coroutines.CancellationException) throw this
+    if (this is SocketTimeoutException) return "查询超时，请刷新后重试"
     return if (hideDetails) fallback else userMessage(fallback)
 }
 
@@ -171,41 +174,58 @@ fun SharedLinkScreen(
         scope.launch { CommunityDeadLinkApi.reportDead(tid, target.shareKey, errorType) }
     }
 
-    fun load(target: SharedLinkRef, parentId: Long) {
+    var activeQuery by remember { mutableStateOf<Job?>(null) }
+
+    fun queryShare(read: suspend (Int) -> Unit) {
         val version = ++requestVersion
-        files = emptyList()
+        activeQuery?.cancel()
         loading = true
         error = ""
-        scope.launch {
-            runCatching { AppGraph.sharedLinks.listAll(target, parentId) }
-                .onSuccess {
-                    if (version == requestVersion) {
-                        files = it
-                        // 社区帖子的分享能打开但根目录是空的，资源等于没了，按失效上报。
-                        if (it.isEmpty() && shouldReportDeadLinkFromDirectory(parentId)) {
-                            communityTid?.let { tid ->
-                                scope.launch {
-                                    CommunityDeadLinkApi.reportDead(tid, target.shareKey, DeadLinkErrorType.DELETED)
-                                }
+        activeQuery = scope.launch {
+            try {
+                read(version)
+            } finally {
+                if (version == requestVersion) {
+                    loading = false
+                    activeQuery = null
+                }
+            }
+        }
+    }
+
+    suspend fun readDirectory(target: SharedLinkRef, parentId: Long, version: Int) {
+        runCatching { AppGraph.sharedLinks.listAll(target, parentId) }
+            .onSuccess {
+                if (version == requestVersion) {
+                    files = it
+                    // 社区帖子的分享能打开但根目录是空的，资源等于没了，按失效上报。
+                    if (it.isEmpty() && shouldReportDeadLinkFromDirectory(parentId)) {
+                        communityTid?.let { tid ->
+                            scope.launch {
+                                CommunityDeadLinkApi.reportDead(tid, target.shareKey, DeadLinkErrorType.DELETED)
                             }
                         }
                     }
                 }
-                .onFailure {
-                    if (it is kotlinx.coroutines.CancellationException) throw it
-                    if (version != requestVersion) return@onFailure
-                    if (lumenShare == null && info?.hasPwd == true && target.sharePwd.isNotEmpty() &&
-                        (it.message.orEmpty().contains("提取码") || it.message.orEmpty().contains("密码"))) {
-                        ref = target.copy(sharePwd = "")
-                        pwdRequired = true
-                        toast = if (suppressSensitiveErrors) "无法打开分享，请检查链接后重试" else it.userMessage("提取码错误")
-                    } else {
-                        if (shouldReportDeadLinkFromDirectory(parentId)) reportDeadIfDefinitive(target, it)
-                        error = if (suppressSensitiveErrors) "无法打开分享，请检查链接后重试" else it.userMessage("打开分享失败")
-                    }
+            }
+            .onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                if (version != requestVersion) return@onFailure
+                if (lumenShare == null && info?.hasPwd == true && target.sharePwd.isNotEmpty() &&
+                    (it.message.orEmpty().contains("提取码") || it.message.orEmpty().contains("密码"))) {
+                    ref = target.copy(sharePwd = "")
+                    pwdRequired = true
+                    toast = if (suppressSensitiveErrors) "无法打开分享，请检查链接后重试" else it.userMessage("提取码错误")
+                } else {
+                    if (shouldReportDeadLinkFromDirectory(parentId)) reportDeadIfDefinitive(target, it)
+                    error = it.shareFailureMessage(suppressSensitiveErrors, "无法打开分享，请检查链接后重试")
                 }
-            if (version == requestVersion) loading = false
-        }
+            }
+    }
+
+    fun load(target: SharedLinkRef, parentId: Long) {
+        files = emptyList()
+        queryShare { version -> readDirectory(target, parentId, version) }
     }
 
     fun openShare(parsed: SharedLinkRef) {
@@ -213,10 +233,8 @@ fun SharedLinkScreen(
         val transferContext = currentHash?.let(CommunityDeadLinkContext::consume)
         communityTid = transferContext?.tid
         communityReplacedLinkHashes = transferContext?.replacedLinkHashes.orEmpty()
-        val version = ++requestVersion
         searchMode = false; searchQuery = ""; searchNext = "-1"
         files = emptyList()
-        error = ""
         ref = parsed
         info = null
         pwdRequired = false
@@ -226,8 +244,7 @@ fun SharedLinkScreen(
         confirmClearSavePending = false
         crumbs.clear()
         crumbs.add(Pair(0L, "分享根目录"))
-        loading = true
-        scope.launch {
+        queryShare { version ->
             runCatching { AppGraph.sharedLinks.info(parsed) }
                 .onSuccess { loaded ->
                     if (version != requestVersion) return@onSuccess
@@ -241,14 +258,12 @@ fun SharedLinkScreen(
                                 scope.launch { CommunityDeadLinkApi.reportDead(tid, parsed.shareKey, DeadLinkErrorType.EXPIRED) }
                             }
                             error = "分享已过期"
-                            loading = false
                         }
                         loaded.hasPwd && parsed.sharePwd.isEmpty() -> {
                             if (lumenShare != null) error = "无法打开光影阁分享，请返回详情后重试"
                             else pwdRequired = true
-                            loading = false
                         }
-                        else -> load(parsed, 0)
+                        else -> readDirectory(parsed, 0, version)
                     }
                 }
                 .onFailure {
@@ -256,7 +271,6 @@ fun SharedLinkScreen(
                     if (version != requestVersion) return@onFailure
                     reportDeadIfDefinitive(parsed, it)
                     error = it.shareFailureMessage(suppressSensitiveErrors, "分享不存在或已失效")
-                    loading = false
                 }
         }
     }
@@ -278,14 +292,11 @@ fun SharedLinkScreen(
     fun enterSearch(query: String) {
         val target = ref ?: return
         if (query.isBlank()) return
-        val version = ++requestVersion
         if (!searchMode) browseSnapshot = files
         searchMode = true
         searchQuery = query
         searchNext = "-1"
-        loading = true
-        error = ""
-        scope.launch {
+        queryShare { version ->
             runCatching { AppGraph.sharedLinks.searchAll(target, query) }
                 .onSuccess {
                     if (version != requestVersion) return@onSuccess
@@ -296,7 +307,6 @@ fun SharedLinkScreen(
                     if (it is kotlinx.coroutines.CancellationException) throw it
                     if (version == requestVersion) error = it.shareFailureMessage(suppressSensitiveErrors, "搜索失败")
                 }
-            if (version == requestVersion) loading = false
         }
     }
 
@@ -333,25 +343,13 @@ fun SharedLinkScreen(
         saving = true
         val saveAccount = com.cloud123.app.core.AccountStorage.namespace
         scope.launch {
-            var requestAccepted = false
-            runCatching {
+            try {
                 val picked = AppGraph.sharedLinks.normalizeSelection(target, snapshot.map { it.file })
                 require(picked.isNotEmpty()) { "没有可转存的选中项" }
                 val taskId = AppGraph.sharedLinks.save(target, picked, saveTarget, saveAccount)
-                requestAccepted = true
-                try {
-                    AppGraph.sharedLinks.awaitSave(taskId)
-                } catch (failure: ApiException) {
-                    // 只有轮询明确返回任务失败才解除保护，超时和中断仍需用户核对。
-                    AppGraph.sharedLinks.clearSavePending(target.shareKey, saveAccount)
-                    requestAccepted = false
-                    throw failure
-                }
-                AppGraph.sharedLinks.clearSavePending(target.shareKey, saveAccount)
-                picked
-            }.onSuccess { picked ->
+                AppGraph.sharedLinks.awaitSave(taskId, target, saveAccount)
                 toast = "已转存 ${picked.size} 项到我的云盘"
-                selected.clear()
+                snapshot.forEach { selected.remove(it.file.id) }
                 saveOutcomeUnknown = false
                 communityTid?.let { tid ->
                     scope.launch {
@@ -361,16 +359,18 @@ fun SharedLinkScreen(
                         }
                     }
                 }
-            }.onFailure { error ->
-                if (error is kotlinx.coroutines.CancellationException) throw error
-                if (requestAccepted || error is com.cloud123.app.data.SaveResultPending) {
-                    saveOutcomeUnknown = true
-                    toast = "${error.shareFailureMessage(suppressSensitiveErrors, "转存结果不明")}；请核对云盘后再决定下一步"
-                } else {
-                    toast = "转存失败：${error.shareFailureMessage(suppressSensitiveErrors, "请稍后重试")}"
-                }
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (pending: com.cloud123.app.data.SaveResultPending) {
+                saveOutcomeUnknown = true
+                toast = if (pending.cause is SocketTimeoutException) {
+                    "转存超时，结果尚未确认，请检查目标目录"
+                } else "转存结果尚未确认，请检查目标目录，避免重复提交"
+            } catch (error: Exception) {
+                toast = "转存失败：${error.shareFailureMessage(suppressSensitiveErrors, "请稍后重试")}"
+            } finally {
+                saving = false
             }
-            saving = false
         }
     }
 
@@ -533,7 +533,7 @@ fun SharedLinkScreen(
                 lumenShare?.displayLabel(file.name, if (file.isFolder) "文件夹 ${file.id}" else "文件 ${file.id}")
                     ?: file.name
             },
-            selected = selected.keys.toList(),
+            selected = selected.keys.toSet(),
             info = info,
             searchMode = searchMode,
             searchQuery = searchQuery,
@@ -833,7 +833,7 @@ internal fun SharedLinkContent(
     crumbs: List<Pair<Long, String>>,
     files: List<SharedLinkFile>,
     fileLabel: (SharedLinkFile) -> String,
-    selected: List<String>,
+    selected: Set<String>,
     info: SharedLinkInfo?,
     searchMode: Boolean,
     searchQuery: String,
@@ -1068,8 +1068,13 @@ internal fun SharedLinkContent(
                         ),
                     )
                 }
-                error.isNotEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                error.isNotEmpty() -> Column(
+                    Modifier.fillMaxWidth().weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
                     Text(error, fontSize = FontSize.sub, color = MiuixTheme.colorScheme.error)
+                    TextButton(text = "重试", onClick = onRefresh)
                 }
                 files.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text("分享内容为空", fontSize = FontSize.sub, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)

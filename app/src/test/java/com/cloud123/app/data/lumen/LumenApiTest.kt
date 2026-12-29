@@ -155,6 +155,23 @@ internal class LumenApiTest {
         assertEquals(1, attempts)
     }
 
+    @Test fun passcodeTransfersNeverUseGuestQuotaOrDisplayGuestLimits() = runBlocking {
+        var calls = 0
+        val api = api { request ->
+            assertEquals("/api/transfer", request.url.encodedPath)
+            calls++
+            if (calls <= 4) 200 to """{"shareKey":"example","quota":{"remaining":0}}"""
+            else 429 to """{"ok":false,"code":"QUOTA_EXCEEDED","quota":{"remaining":0}}"""
+        }
+        val session = LumenSession("example", false, Long.MAX_VALUE)
+        repeat(4) { assertEquals("example", api.requestShare(session, "id-$it").shareKey) }
+        val failure = runCatching { api.requestShare(session, "id-4") }.exceptionOrNull()
+        assertTrue(failure is LumenError)
+        assertFalse(failure!!.message.orEmpty().contains("额度"))
+        assertNull(api.quota)
+        assertEquals(5, calls)
+    }
+
     @Test fun invalidGuestCredentialNeverLeavesDevice() = runBlocking {
         val api = api { error("不应发起网络请求") }
         val expired = LumenSession("g1.example", true, 0)

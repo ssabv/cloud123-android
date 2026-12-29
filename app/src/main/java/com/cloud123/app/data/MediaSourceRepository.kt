@@ -20,7 +20,11 @@ data class MediaSource(
     val subtitles: List<PanFile>,
     val episodes: List<PanFile>,
     val episodeIndex: Int,
-)
+    val mimeType: String? = null,
+    val requestHeaders: Map<String, String> = emptyMap(),
+) {
+    override fun toString() = "MediaSource(episodeIndex=$episodeIndex, mimeType=$mimeType)"
+}
 
 /** 视频播放源通过现有列表直链或 v2 download_info 获取（默认安卓口径，备份开关开时走网页 detail profile）；字幕与剧集来自同目录文件列表。 */
 object MediaSourceRepository {

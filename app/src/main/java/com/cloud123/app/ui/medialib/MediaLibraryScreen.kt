@@ -97,6 +97,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.imageLoader
+import coil.request.CachePolicy
+import coil.request.ImageRequest
 import com.cloud123.app.AppGraph
 import com.cloud123.app.core.OrganizePrefs
 import com.cloud123.app.data.LibraryFile
@@ -552,7 +555,7 @@ private fun ContinueCard(row: ContinueItem, onClick: () -> Unit) {
     ) {
         Box(modifier = Modifier.fillMaxSize().libraryCover(row.item.key)) {
             if (image.isNotEmpty()) {
-                AsyncImage(image, row.item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                MediaPoster(image, row.item.title)
             }
             Box(
                 Modifier.fillMaxSize().background(
@@ -589,6 +592,38 @@ private fun ContinueCard(row: ContinueItem, onClick: () -> Unit) {
     }
 }
 
+// 仅媒体库公开封面按带尺寸的图片 URL 复用磁盘内容，沿用全局缓存和设置页清理入口。
+private val posterImageLoader by lazy {
+    AppGraph.appContext.imageLoader.newBuilder().respectCacheHeaders(false).build()
+}
+
+@Composable
+private fun MediaPoster(url: String, title: String, onError: () -> Unit = {}) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val request = remember(context, url) {
+        ImageRequest.Builder(context)
+            .data(url)
+            .memoryCacheKey(url)
+            .diskCacheKey(url)
+            .memoryCachePolicy(CachePolicy.ENABLED)
+            .diskCachePolicy(CachePolicy.ENABLED)
+            .build()
+    }
+    AsyncImage(
+        model = request,
+        imageLoader = posterImageLoader,
+        contentDescription = title,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.fillMaxSize(),
+        onError = {
+            // 200 错误页也可能已写盘，不能让解码失败的响应永久占用此 URL。
+            scope.launch(Dispatchers.IO) { runCatching { posterImageLoader.diskCache?.remove(url) } }
+            onError()
+        },
+    )
+}
+
 @Composable
 internal fun PosterCard(
     item: LibraryItem,
@@ -610,13 +645,7 @@ internal fun PosterCard(
                 .libraryCover(item.key),
         ) {
             if (poster.isNotBlank()) {
-                AsyncImage(
-                    model = poster,
-                    onError = { onImageError() },
-                    contentDescription = item.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                MediaPoster(poster, item.title, onImageError)
             }
             if (item.rating > 0) {
                 Box(
@@ -1356,12 +1385,7 @@ internal fun MediaDetailContent(
                         .background(MiuixTheme.colorScheme.secondaryContainer),
                 ) {
                     if (image.isNotBlank()) {
-                        AsyncImage(
-                            model = image,
-                            contentDescription = item.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        MediaPoster(image, item.title)
                     }
                     Box(
                         Modifier.fillMaxSize().background(
@@ -1392,12 +1416,7 @@ internal fun MediaDetailContent(
                             .libraryCover(item.key),
                     ) {
                         if (poster.isNotBlank()) {
-                            AsyncImage(
-                                model = poster,
-                                contentDescription = item.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
+                            MediaPoster(poster, item.title)
                         }
                     }
                     Spacer(Modifier.width(Space.md))
@@ -1890,12 +1909,7 @@ internal fun RematchContent(
                         .background(MiuixTheme.colorScheme.secondaryContainer),
                 ) {
                     if (match.posterPath.isNotBlank()) {
-                        AsyncImage(
-                            TmdbApi.posterUrl(match.posterPath, "w92"),
-                            match.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        MediaPoster(TmdbApi.posterUrl(match.posterPath, "w92"), match.title)
                     }
                 }
                 Spacer(Modifier.width(Space.sm))

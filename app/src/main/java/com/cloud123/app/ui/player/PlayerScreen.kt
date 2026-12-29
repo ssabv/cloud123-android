@@ -84,6 +84,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -110,6 +111,7 @@ import com.cloud123.app.core.fileCategoryOf
 import com.cloud123.app.data.MediaSource
 import com.cloud123.app.data.MediaSourceRepository
 import com.cloud123.app.data.PlaybackRecord
+import com.cloud123.app.data.SharedVideoError
 import com.cloud123.app.model.PanFile
 import com.cloud123.app.ui.theme.FontSize
 import com.cloud123.app.ui.theme.Radius
@@ -272,8 +274,11 @@ private fun PlayerRuntime(
             .onFailure {
                 if (it is CancellationException) throw it
                 ui.loading = false
-                ui.error = if (sharedPlaylist != null) "获取分享播放地址失败，请重试或检查分享是否有效"
-                    else it.userMessage("未找到可播放直链")
+                ui.error = when {
+                    it is SharedVideoError -> it.message.orEmpty()
+                    sharedPlaylist != null -> "获取分享播放地址失败，请重试或检查分享是否有效"
+                    else -> it.userMessage("未找到可播放直链")
+                }
             }
     }
 
@@ -314,15 +319,26 @@ private fun PlayerRuntime(
         var audioInitialized = false
         var subtitleInitialized = false
         val built = try {
-    buildPlayer(
+            buildPlayer(
                 context = context,
                 subtitleView = if (audioOnly) null else playerView?.subtitleView,
-                file = file,
+                requestHeaders = src.requestHeaders,
                 ui = ui,
                 hwdec = hwdec,
                 cacheLevel = if (sharedPlaylist == null) PlayerSettings.cacheLevel else PlayerCacheLevel.DISABLED,
-                subtitles = extSubtitles,
                 subtitleClock = subtitleClock,
+                onSourceError = { code ->
+                    // 探测后签名仍可能失效。仅起播失败时重新取一次所选视频，不重新获取光影阁分享。
+                    if (sharedPlaylist != null && source === src && resolveAttempt == 0 && ui.positionMs == 0L &&
+                        (code == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
+                            code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ||
+                            code == PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE)
+                    ) {
+                        source = null
+                        resolveAttempt++
+                        true
+                    } else false
+                },
                 onEnded = {
                     player?.let { saveProgress(it) }
                     autoNextCancelled = sleepEndAfterEpisode
@@ -362,8 +378,9 @@ private fun PlayerRuntime(
             assHandler = built.assHandler
             player = engine
             val item = buildMediaItem(src, extSubtitles, file.name)
-                .buildUpon().setCustomCacheKey(file.etag.ifEmpty { file.id }).build()
-            engine.setMediaItem(item, startMs)
+            val media = if (sharedPlaylist != null) item
+                else item.buildUpon().setCustomCacheKey(file.etag.ifEmpty { file.id }).build()
+            engine.setMediaItem(media, startMs)
             engine.prepare()
             engine.playWhenReady = true
             if (startMs > 0) {
@@ -1351,19 +1368,22 @@ private data class BuiltPlayer(val player: ExoPlayer, val assHandler: AssHandler
 private fun buildPlayer(
     context: Context,
     subtitleView: SubtitleView?,
-    file: PanFile,
+    requestHeaders: Map<String, String>,
     ui: PlayerUi,
     hwdec: Boolean,
     cacheLevel: PlayerCacheLevel,
-    subtitles: List<PanFile>,
     subtitleClock: SubtitleClock,
+    onSourceError: (Int) -> Boolean,
     onEnded: () -> Unit,
     onVideoSize: (Int, Int) -> Unit,
     onTracksChanged: (Tracks) -> Unit,
     onCues: (List<CueLine>) -> Unit,
     onBandwidth: (Long) -> Unit,
 ): BuiltPlayer {
-    val dataSourceFactory = com.cloud123.app.data.PlaybackCache.factory(context, cacheLevel)
+    val dataSourceFactory = if (requestHeaders.isNotEmpty()) {
+        // Media3 自行添加 Range 和 Accept-Encoding，避免重复头影响分段读取。
+        OkHttpDataSource.Factory(AppGraph.http).setDefaultRequestProperties(requestHeaders - "Accept-Encoding")
+    } else com.cloud123.app.data.PlaybackCache.factory(context, cacheLevel)
     // GB 档位落盘缓存；解码前堆内存缓冲独立限制，避免大缓存导致 OOM。
     val maxBufferMs = (cacheLevel.readaheadSeconds * 1000).coerceIn(30_000, 60_000)
     val targetBytes = cacheLevel.maxBytes.coerceAtMost(128L * 1024 * 1024).toInt()
@@ -1475,6 +1495,7 @@ private fun buildPlayer(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            if (onSourceError(error.errorCode)) return
             ui.loading = false
             ui.buffering = false
             ui.error = friendlyPlaybackError(error)
@@ -1535,7 +1556,7 @@ private fun buildMediaItem(source: MediaSource, subtitles: List<PanFile>, fallba
         .setUri(source.url)
         .setSubtitleConfigurations(subtitlesConfig)
     val name = source.episodes.getOrNull(source.episodeIndex)?.name ?: fallbackName
-    playbackMimeTypeOf(name)?.let(mediaItem::setMimeType)
+    (source.mimeType ?: playbackMimeTypeOf(name))?.let(mediaItem::setMimeType)
     return mediaItem.build()
 }
 

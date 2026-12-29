@@ -23,6 +23,11 @@ class SharedLinkPrivacyTest {
         assertEquals(error.message, error.shareFailureMessage(false, "搜索失败"))
     }
 
+    @Test fun automatedShareTimeoutIsActionableAndStillHidesNetworkDetails() {
+        val timeout = java.net.SocketTimeoutException("https://example.org/private")
+        assertEquals("查询超时，请刷新后重试", timeout.shareFailureMessage(true, "分享不存在或已失效"))
+    }
+
     @Test(expected = CancellationException::class)
     fun hiddenErrorsStillPropagateCancellation() {
         CancellationException("cancelled").shareFailureMessage(true, "转存失败")

@@ -10,6 +10,7 @@ import com.cloud123.app.data.MediaSourceRepository
 import com.cloud123.app.data.SharedLinkApi
 import com.cloud123.app.data.SharedLinkFile
 import com.cloud123.app.data.SharedLinkRef
+import com.cloud123.app.data.SharedVideo
 import com.cloud123.app.model.PanFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +29,7 @@ internal class LumenSelection(
 /** 播放只读分享。写入和重复提交保护统一由全局分享页处理。 */
 internal interface LumenCloud {
     suspend fun children(ref: SharedLinkRef, parent: Long): List<SharedLinkFile>
-    suspend fun download(ref: SharedLinkRef, video: SharedLinkFile, refresh: Boolean): String
+    suspend fun download(ref: SharedLinkRef, video: SharedLinkFile, refresh: Boolean): SharedVideo
 }
 
 internal class PanLumenCloud(
@@ -45,9 +46,9 @@ internal class PanLumenCloud(
         return links.listAll(ref, parent).also { checkOwner() }
     }
 
-    override suspend fun download(ref: SharedLinkRef, video: SharedLinkFile, refresh: Boolean): String {
+    override suspend fun download(ref: SharedLinkRef, video: SharedLinkFile, refresh: Boolean): SharedVideo {
         checkOwner()
-        return links.downloadUrl(ref, video, refresh).also { checkOwner() }
+        return links.video(ref, video, refresh).also { checkOwner() }
     }
 }
 
@@ -71,8 +72,8 @@ internal class LumenPlaylist(
     suspend fun resolve(file: PanFile, refresh: Boolean): MediaSource {
         val index = episodes.indexOf(file)
         val original = selection.originals.getOrNull(index) ?: throw LumenError("选集已失效，请重新选择")
-        val url = cloud.download(selection.ref, original, refresh)
-        return MediaSource(url, emptyList(), episodes, index)
+        val video = cloud.download(selection.ref, original, refresh)
+        return MediaSource(video.url, emptyList(), episodes, index, video.mimeType, video.headers)
     }
 }
 

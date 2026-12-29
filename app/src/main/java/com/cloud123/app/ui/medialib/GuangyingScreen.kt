@@ -72,6 +72,23 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal const val GUANGYING_FILTER = "lumen"
 
+/** 失败记录跨越卡片的移出和重建。主动刷新或五分钟后允许重新请求。 */
+internal class PosterFailures(private val now: () -> Long = { android.os.SystemClock.elapsedRealtime() }) {
+    private val failures = linkedMapOf<String, Long>()
+    fun record(key: String) {
+        failures.remove(key)
+        failures[key] = now()
+        if (failures.size > 2048) failures.remove(failures.keys.first())
+    }
+    fun blocked(key: String): Boolean {
+        val failedAt = failures[key] ?: return false
+        if (now() - failedAt in 0L until 300_000L) return true
+        failures.remove(key)
+        return false
+    }
+    fun clear() = failures.clear()
+}
+
 internal class GuangyingState {
     val api = LumenApi()
     val playback = LumenPlayback(PanLumenCloud(AppGraph.sharedLinks))
@@ -89,7 +106,8 @@ internal class GuangyingState {
     var query by mutableStateOf("")
     var refresh by mutableStateOf(0)
     var loadedAt = 0L
-    val posters = mutableMapOf<String, String>()
+    val posters = linkedMapOf<String, String>()
+    val posterFailures = PosterFailures()
     val scrapeLimit = Semaphore(3)
 
     fun confirmGuest() {
@@ -112,6 +130,7 @@ internal class GuangyingState {
         closeDetail()
         index = null
         posters.clear()
+        posterFailures.clear()
         query = ""
         error = ""
         loadedAt = 0
@@ -119,12 +138,13 @@ internal class GuangyingState {
 
     fun failure(e: Exception, fallback: String): String {
         if (e is CancellationException) throw e
-        quota = api.quota
+        quota = if (session?.guest == true) api.quota else null
         if (e is LumenError && e.status == 401 && session != null) {
             changeSession(null)
             error = "光影阁登录已过期，请重新登录"
             return error
         }
+        if (e is java.net.SocketTimeoutException) return "光影阁请求超时，请稍后重试"
         return (e as? LumenError)?.message ?: fallback
     }
 }
@@ -199,7 +219,11 @@ internal fun GuangyingScreen(
         modifier = modifier,
         actions = {
             if (session != null) {
-                PageIconButton(onClick = { state.loadedAt = 0; state.refresh++ }, enabled = !loading) {
+                PageIconButton(onClick = {
+                    state.posterFailures.clear()
+                    state.loadedAt = 0
+                    state.refresh++
+                }, enabled = !loading) {
                     Icon(MiuixSymbols.refresh, "刷新光影阁")
                 }
                 PageIconButton(onClick = { accountOpen = true }) { Icon(MiuixSymbols.settings, "光影阁登录设置") }
@@ -362,24 +386,44 @@ private fun GuangyingLogin(state: GuangyingState, bottomClearance: Dp) {
 @Composable
 private fun GuangyingPoster(entry: LumenEntry, state: GuangyingState, tmdbKey: String) {
     val item = entry.item
-    var failed by remember(item.posterPath) { mutableStateOf(false) }
-    var fallback by remember(item.key) { mutableStateOf(state.posters[entry.id]) }
-    val poster = if (failed) "" else lumenImage(item.posterPath, "w342")
+    val primary = lumenImage(item.posterPath, "w342")
+    val failures = state.posterFailures
+    val lookupKey = "tmdb:${entry.id}:$primary"
+    var poster by remember(primary, state.refresh) { mutableStateOf(primary.takeUnless(failures::blocked).orEmpty()) }
+    var fallback by remember(lookupKey, state.refresh) {
+        mutableStateOf(state.posters[lookupKey]?.takeUnless { failures.blocked(lumenImage(it, "w342")) })
+    }
     // 优先使用索引中已刮削的图片。只为可见且缺图的条目补图，不批量拉光影阁详情。
-    LaunchedEffect(entry.id, poster, tmdbKey) {
-        if (poster.isNotEmpty() || fallback != null || tmdbKey.isBlank()) return@LaunchedEffect
+    LaunchedEffect(lookupKey, poster, tmdbKey, state.refresh) {
+        if (poster.isNotEmpty() || fallback != null || tmdbKey.isBlank() || failures.blocked(lookupKey)) return@LaunchedEffect
         try {
             val path = state.scrapeLimit.withPermit {
                 if (item.tmdbId > 0) AppGraph.tmdb.details(tmdbKey, item.tmdbId, item.mediaType).posterPath
                 else AppGraph.tmdb.search(tmdbKey, item.title, item.year.ifBlank { null }, item.mediaType)
                     .firstOrNull { it.title == item.title || it.originalTitle == item.title }?.posterPath.orEmpty()
             }
-            state.posters[entry.id] = path
-            fallback = path
-        } catch (cancel: CancellationException) { throw cancel }
-        catch (_: Exception) { /* 保留可点击的占位海报。 */ }
+            val url = lumenImage(path, "w342")
+            if (url.isBlank() || failures.blocked(url)) {
+                failures.record(lookupKey)
+            } else {
+                state.posters[lookupKey] = path
+                if (state.posters.size > 2048) state.posters.remove(state.posters.keys.first())
+                fallback = path
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            failures.record(lookupKey)
+        }
     }
-    PosterCard(item, poster.ifBlank { lumenImage(fallback.orEmpty(), "w342") }, onImageError = { failed = true }) {
+    val shown = poster.ifBlank { lumenImage(fallback.orEmpty(), "w342") }
+    PosterCard(item, shown, onImageError = {
+        failures.record(shown)
+        if (shown == primary) poster = "" else {
+            failures.record(lookupKey)
+            fallback = null
+        }
+    }) {
         state.selected = if (poster.isBlank() && !fallback.isNullOrBlank()) {
             entry.copy(item = item.copy(posterPath = fallback.orEmpty()))
         } else entry
@@ -397,7 +441,7 @@ private fun GuangyingDetail(
 ) {
     val detail = state.detail ?: entry
     var picking by remember { mutableStateOf(false) }
-    var confirmTransfer by remember(entry.id) { mutableStateOf(false) }
+    var confirmTransfer by remember(entry.id, session) { mutableStateOf(false) }
     var progress by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var detailError by remember { mutableStateOf("") }
@@ -414,7 +458,7 @@ private fun GuangyingDetail(
     // 同一详情内播放、选集和转存复用一次资源请求，离开详情后释放。
     suspend fun share(): SharedLinkRef = state.share ?: state.api.requestShare(session, entry.id).also {
         state.share = it
-        state.quota = state.api.quota
+        if (session.guest) state.quota = state.api.quota
     }
 
     fun play(file: LibraryFile? = null) {
@@ -460,7 +504,11 @@ private fun GuangyingDetail(
     val close = { if (progress.isEmpty()) state.closeDetail() }
     BackHandler(enabled = !picking && !confirmTransfer, onBack = close)
     val item = detail.item
-    val poster = lumenImage(item.posterPath, "w500")
+    // 详情可能再次返回已失败的原图，优先沿用海报墙补齐的路径。
+    val posterPath = if (state.posterFailures.blocked(lumenImage(item.posterPath, "w342"))) {
+        entry.item.posterPath
+    } else item.posterPath
+    val poster = lumenImage(posterPath, "w500")
     val multiple = state.selection?.let { it.videos.size > 1 } ?: (detail.fileCount > 1 || item.mediaType == "tv")
     Box(modifier.fillMaxSize().background(MiuixTheme.colorScheme.background)) {
         MediaDetailContent(
@@ -470,7 +518,7 @@ private fun GuangyingDetail(
             playEnabled = progress.isEmpty(),
             playLabel = if (multiple) "选集播放" else "直接播放",
             onSaveShare = {
-                if (state.share == null) confirmTransfer = true else transfer()
+                if (session.guest && state.share == null) confirmTransfer = true else transfer()
             },
             saveEnabled = progress.isEmpty(),
             additionalInfo = {
@@ -486,11 +534,11 @@ private fun GuangyingDetail(
                 }
             },
         )
-        if (confirmTransfer) {
+        if (session.guest && confirmTransfer) {
             OverlayDialog(show = true, title = "获取分享并选择转存内容？", onDismissRequest = { confirmTransfer = false }) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                     Text(
-                        "获取分享可能消耗光影阁额度，即使随后取消转存也可能计入。进入分享页后可全选或勾选部分内容，确认目标目录后才会转存。",
+                        "游客每天最多转存 3 个链接。获取分享可能消耗游客额度，即使随后取消转存也可能计入。进入分享页后可全选或勾选部分内容，确认目标目录后才会转存。",
                         modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                     )
                     TextButton("继续", onClick = {

@@ -2,6 +2,7 @@ package com.cloud123.app.data.lumen
 
 import com.cloud123.app.data.SharedLinkFile
 import com.cloud123.app.data.SharedLinkRef
+import com.cloud123.app.data.SharedVideo
 import com.cloud123.app.data.normalizeSharedSelection
 import com.cloud123.app.data.parseSharedLinkPage
 import com.cloud123.app.data.resolveSharedDownload
@@ -42,13 +43,13 @@ internal class LumenPlaybackTest {
             )
         }
 
-        override suspend fun download(ref: SharedLinkRef, video: SharedLinkFile, refresh: Boolean): String {
+        override suspend fun download(ref: SharedLinkRef, video: SharedLinkFile, refresh: Boolean): SharedVideo {
             assertEquals("fixture", ref.shareKey)
             assertFalse(video.isFolder)
             if (video.id == "12") assertEquals("node", video.s3KeyFlag)
             downloads += video.id to refresh
             if (failDownload) throw LumenError("未返回地址")
-            return "https://example.org/media/${video.id}"
+            return SharedVideo("https://example.org/media/${video.id}", "video/mp4", mapOf("Referer" to "https://example.org/"))
         }
     }
 
@@ -63,6 +64,9 @@ internal class LumenPlaybackTest {
         val source = playlist.resolve(playlist.initial, false)
         assertEquals("https://example.org/media/12", source.url)
         assertEquals(1, source.episodeIndex)
+        assertEquals("video/mp4", source.mimeType)
+        assertEquals("https://example.org/", source.requestHeaders["Referer"])
+        assertFalse(source.toString().contains(source.url))
         assertEquals("video/x-matroska", playbackMimeTypeOf(source.episodes[source.episodeIndex].name))
         assertTrue(source.episodes.all { it.id.startsWith("lumen:") && it.parentId.isEmpty() && it.downloadUrl.isEmpty() })
         assertEquals("https://example.org/media/11", playlist.resolve(source.episodes.last(), false).url)
