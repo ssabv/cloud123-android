@@ -30,6 +30,7 @@ internal class LumenSession(val bearer: String, val guest: Boolean, val expiresA
         bearer.isNotBlank() && bearer.all { it.code in 33..126 } &&
         (!guest || (bearer.startsWith("g1.") && bearer.length > 3))
 }
+@kotlinx.serialization.Serializable
 internal class LumenIndex(val entries: List<LumenEntry>, val etag: String, val guest: Boolean)
 internal data class LumenQuota(val remaining: Int, val poolRemaining: Int, val day: String)
 

@@ -1,6 +1,11 @@
 package com.cloud123.app.data.lumen
 
 import android.content.Context
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.cloud123.app.core.AccountStorage
 import com.cloud123.app.core.AccountStorageKeys
 
@@ -30,6 +35,21 @@ internal class LumenSessionStore(context: Context, owner: String = AccountStorag
         AccountStorageKeys.preference("cloud123_lumen", owner), Context.MODE_PRIVATE,
     )
 
+    private val cacheRoot = File(context.cacheDir, "lumen/$owner")
+
+    // 每次登录分配独立目录，旧会话的后台写入不能覆盖新会话。
+    fun cache(session: LumenSession): LumenCache {
+        val id = cacheId() ?: UUID.randomUUID().toString().also {
+            prefs.edit().putString("cache_id", it).apply()
+        }
+        return LumenCache(File(cacheRoot, id)) {
+            session.isValid() && prefs.getString("cache_id", null) == id &&
+                prefs.getString("bearer", null) == session.bearer
+        }
+    }
+
+    private fun cacheId() = prefs.getString("cache_id", null)?.takeIf { it.matches(Regex("[a-f0-9-]{36}")) }
+
     fun confirmGuest(): LumenAccess {
         prefs.edit().putBoolean("guest_confirmed", true).apply()
         return load()
@@ -45,15 +65,21 @@ internal class LumenSessionStore(context: Context, owner: String = AccountStorag
 
     fun savePasscodeSession(session: LumenSession) {
         require(!session.guest)
-        prefs.edit().clear().putString("bearer", session.bearer)
+        clear()
+        prefs.edit().putString("bearer", session.bearer)
             .putLong("expires", session.expiresAt).apply()
     }
 
     fun saveGuestSession(session: LumenSession) {
         require(session.guest)
-        prefs.edit().clear().putBoolean("guest", true).putBoolean("guest_confirmed", true)
+        clear()
+        prefs.edit().putBoolean("guest", true).putBoolean("guest_confirmed", true)
             .putString("bearer", session.bearer).putLong("expires", session.expiresAt).apply()
     }
 
-    fun clear() = prefs.edit().clear().apply()
+    fun clear() {
+        val old = cacheId()
+        prefs.edit().clear().apply()
+        if (old != null) CoroutineScope(Dispatchers.IO).launch { LumenCache.discard(File(cacheRoot, old)) }
+    }
 }

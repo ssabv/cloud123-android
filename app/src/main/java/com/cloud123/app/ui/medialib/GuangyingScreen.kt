@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.cloud123.app.AppGraph
 import com.cloud123.app.data.LibraryFile
 import com.cloud123.app.data.lumen.LumenApi
+import com.cloud123.app.data.lumen.LumenCache
 import com.cloud123.app.data.lumen.LumenEntry
 import com.cloud123.app.data.lumen.LumenError
 import com.cloud123.app.data.lumen.LumenIndex
@@ -43,8 +44,11 @@ import com.cloud123.app.data.lumen.LumenPlayback
 import com.cloud123.app.data.lumen.LumenSelection
 import com.cloud123.app.data.lumen.LumenSession
 import com.cloud123.app.data.lumen.LumenSessionStore
+import com.cloud123.app.data.lumen.MAX_LUMEN_POSTERS
 import com.cloud123.app.data.lumen.PanLumenCloud
+import com.cloud123.app.data.lumen.isLumenIndexFresh
 import com.cloud123.app.data.lumen.lumenImage
+import com.cloud123.app.data.lumen.posterKey
 import com.cloud123.app.data.SharedLinkRef
 import com.cloud123.app.data.lumen.LumenAccess
 import com.cloud123.app.data.lumen.LumenPlaylist
@@ -58,6 +62,8 @@ import com.cloud123.app.ui.theme.FontSize
 import com.cloud123.app.ui.theme.MiuixSymbols
 import com.cloud123.app.ui.theme.Space
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -89,13 +95,15 @@ internal class PosterFailures(private val now: () -> Long = { android.os.SystemC
     fun clear() = failures.clear()
 }
 
-internal class GuangyingState {
+internal class GuangyingState(private val scope: CoroutineScope) {
     val api = LumenApi()
     val playback = LumenPlayback(PanLumenCloud(AppGraph.sharedLinks))
     private val store = LumenSessionStore(AppGraph.appContext)
     var access by mutableStateOf(store.load())
         private set
     val session get() = (access as? LumenAccess.Ready)?.session
+    var cache: LumenCache? = session?.let(store::cache)
+        private set
     var share by mutableStateOf<SharedLinkRef?>(null)
     var selection by mutableStateOf<LumenSelection?>(null)
     var index by mutableStateOf<LumenIndex?>(null)
@@ -106,12 +114,49 @@ internal class GuangyingState {
     var query by mutableStateOf("")
     var refresh by mutableStateOf(0)
     var loadedAt = 0L
-    val posters = linkedMapOf<String, String>()
+    private var restoreJob: Job? = null
+    private var posterWrite: Job? = null
+    private val posters = linkedMapOf<String, String>()
     val posterFailures = PosterFailures()
     val scrapeLimit = Semaphore(3)
 
+    // 媒体库预读和用户打开光影阁共用一次磁盘读取。先恢复补图地址，再显示片单。
+    suspend fun restoreLocal() {
+        val current = cache ?: return
+        val guest = session?.guest ?: return
+        val job = restoreJob ?: scope.launch {
+            val paths = current.posters()
+            val local = current.index(guest)
+            val checkedAt = if (local != null) current.indexCheckedAt() else 0L
+            if (current !== cache) return@launch
+            posters.putAll(paths)
+            loadedAt = checkedAt
+            index = local
+        }.also { restoreJob = it }
+        job.join()
+    }
+
+    fun savedPoster(key: String): String? =
+        posters[key]?.takeUnless { posterFailures.blocked(lumenImage(it, "w342")) }
+
+    fun updatePoster(current: LumenCache?, key: String, path: String?) {
+        if (current == null || cache !== current || posters[key] == path) return
+        posters.remove(key)
+        if (path != null) posters[key] = path
+        if (posters.size > MAX_LUMEN_POSTERS) posters.remove(posters.keys.first())
+        if (posterWrite?.isActive == true) return
+        // 海报卡片滚出屏幕后仍完成写入。写入期间有其他补图成功时合并到下一份快照。
+        posterWrite = scope.launch {
+            do {
+                val snapshot = posters.toMap()
+                current.savePosters(snapshot)
+            } while (current === cache && snapshot != posters)
+        }
+    }
+
     fun confirmGuest() {
         access = store.confirmGuest()
+        cache = session?.let(store::cache)
     }
 
     fun closeDetail() {
@@ -122,10 +167,15 @@ internal class GuangyingState {
     }
 
     fun changeSession(next: LumenSession?) {
+        restoreJob?.cancel()
+        restoreJob = null
+        posterWrite?.cancel()
+        posterWrite = null
         if (next == null) store.clear()
         else if (next.guest) store.saveGuestSession(next)
         else store.savePasscodeSession(next)
         access = if (next == null) LumenAccess.Passcode else LumenAccess.Ready(next)
+        cache = next?.let(store::cache)
         quota = null
         closeDetail()
         index = null
@@ -134,6 +184,7 @@ internal class GuangyingState {
         query = ""
         error = ""
         loadedAt = 0
+        refresh = 0
     }
 
     fun failure(e: Exception, fallback: String): String {
@@ -189,13 +240,19 @@ internal fun GuangyingScreen(
             state.error = "光影阁登录已过期，请重新登录"
             return@LaunchedEffect
         }
-        // 保留上次索引和滚动位置，频繁切换标签时不重复消耗请求次数。
-        if (state.index != null && now - state.loadedAt in 0L..300_000L) return@LaunchedEffect
         loading = true
         state.error = ""
         try {
-            state.index = state.api.index(session, state.index)
-            state.loadedAt = System.currentTimeMillis()
+            val cache = state.cache
+            state.restoreLocal()
+            if (state.session !== session) return@LaunchedEffect
+            val previous = state.index
+            if (previous == null || !isLumenIndexFresh(state.loadedAt, now)) {
+                val updated = state.api.index(session, previous)
+                state.index = updated
+                state.loadedAt = System.currentTimeMillis()
+                if (updated !== previous) cache?.saveIndex(updated) else cache?.markIndexChecked(state.loadedAt)
+            }
             if (session.guest && state.quota == null) {
                 try {
                     state.quota = state.api.guestQuota(session)
@@ -386,15 +443,18 @@ private fun GuangyingLogin(state: GuangyingState, bottomClearance: Dp) {
 @Composable
 private fun GuangyingPoster(entry: LumenEntry, state: GuangyingState, tmdbKey: String) {
     val item = entry.item
+    val cache = state.cache
     val primary = lumenImage(item.posterPath, "w342")
     val failures = state.posterFailures
-    val lookupKey = "tmdb:${entry.id}:$primary"
-    var poster by remember(primary, state.refresh) { mutableStateOf(primary.takeUnless(failures::blocked).orEmpty()) }
-    var fallback by remember(lookupKey, state.refresh) {
-        mutableStateOf(state.posters[lookupKey]?.takeUnless { failures.blocked(lumenImage(it, "w342")) })
+    val lookupKey = entry.posterKey()
+    var poster by remember(cache, lookupKey, state.refresh) {
+        mutableStateOf(primary.takeUnless(failures::blocked).orEmpty())
+    }
+    var fallback by remember(cache, lookupKey, state.refresh) {
+        mutableStateOf(state.savedPoster(lookupKey))
     }
     // 优先使用索引中已刮削的图片。只为可见且缺图的条目补图，不批量拉光影阁详情。
-    LaunchedEffect(lookupKey, poster, tmdbKey, state.refresh) {
+    LaunchedEffect(cache, lookupKey, poster, fallback, tmdbKey, state.refresh) {
         if (poster.isNotEmpty() || fallback != null || tmdbKey.isBlank() || failures.blocked(lookupKey)) return@LaunchedEffect
         try {
             val path = state.scrapeLimit.withPermit {
@@ -406,8 +466,6 @@ private fun GuangyingPoster(entry: LumenEntry, state: GuangyingState, tmdbKey: S
             if (url.isBlank() || failures.blocked(url)) {
                 failures.record(lookupKey)
             } else {
-                state.posters[lookupKey] = path
-                if (state.posters.size > 2048) state.posters.remove(state.posters.keys.first())
                 fallback = path
             }
         } catch (cancel: CancellationException) {
@@ -416,16 +474,22 @@ private fun GuangyingPoster(entry: LumenEntry, state: GuangyingState, tmdbKey: S
             failures.record(lookupKey)
         }
     }
-    val shown = poster.ifBlank { lumenImage(fallback.orEmpty(), "w342") }
-    PosterCard(item, shown, onImageError = {
+    // 重启后直接展示上次成功的补图。手动刷新允许重试原图。
+    val replacement = fallback?.takeIf { poster.isBlank() || state.refresh == 0 }
+    val shown = replacement?.let { lumenImage(it, "w342") } ?: poster
+    PosterCard(item, shown, onImageSuccess = {
+        state.updatePoster(cache, lookupKey, replacement)
+    }, onImageError = { invalid ->
+        val saved = state.savedPoster(lookupKey)
         failures.record(shown)
-        if (shown == primary) poster = "" else {
-            failures.record(lookupKey)
+        if (replacement == null) poster = "" else {
+            if (invalid && saved == replacement) state.updatePoster(cache, lookupKey, null)
+            else failures.record(lookupKey)
             fallback = null
         }
     }) {
-        state.selected = if (poster.isBlank() && !fallback.isNullOrBlank()) {
-            entry.copy(item = item.copy(posterPath = fallback.orEmpty()))
+        state.selected = if (replacement != null) {
+            entry.copy(item = item.copy(posterPath = replacement))
         } else entry
     }
 }
@@ -450,10 +514,20 @@ private fun GuangyingDetail(
     LaunchedEffect(entry.id, session) {
         if (state.detail != null) return@LaunchedEffect
         try {
-            state.detail = state.api.detail(session, entry)
+            val cache = state.cache
+            val cached = cache?.detail(entry.id)
+            if (cached != null) state.detail = cached
+            val updated = state.api.detail(session, entry)
+            state.detail = updated
+            if (updated != cached) cache?.saveDetail(updated)
         } catch (e: Exception) {
-            detailError = state.failure(e, "详情加载失败，已显示海报墙中的信息")
+            detailError = state.failure(e, "详情更新失败，已保留现有信息")
         }
+    }
+
+    var cachedEpisodes by remember(entry.id, session) { mutableStateOf(emptyList<LibraryFile>()) }
+    LaunchedEffect(entry.id, session) {
+        if (state.selection == null) cachedEpisodes = state.cache?.episodes(entry.id).orEmpty()
     }
 
     // 仅给已打开且缺少横幅的详情补图，不按标题猜测，也不阻塞播放。
@@ -483,16 +557,29 @@ private fun GuangyingDetail(
         if (session.guest) state.quota = state.api.quota
     }
 
-    fun play(file: LibraryFile? = null) {
+    fun play(file: LibraryFile? = null, refreshEpisodes: Boolean = false) {
         if (progress.isNotEmpty()) return
+        // 缓存只用于选集展示。选中后重新核对文件，打开列表不消耗新的游客额度。
+        if (!refreshEpisodes && file == null && state.selection == null && cachedEpisodes.size > 1) {
+            picking = true
+            return
+        }
         progress = "读取中…"
         error = ""
         picking = false
         scope.launch {
             try {
-                val options = state.selection ?: state.playback.prepare(detail, share()).also { state.selection = it }
-                val target = file ?: options.videos.singleOrNull()
+                val options = state.selection ?: state.playback.prepare(detail, share()).also {
+                    state.selection = it
+                    state.cache?.saveEpisodes(it)
+                }
+                val target = when {
+                    refreshEpisodes -> null
+                    file == null -> options.videos.singleOrNull()
+                    else -> options.matchEpisode(file)
+                }
                 if (target == null) {
+                    if (file != null) error = "分享内容已更新，请重新选择剧集"
                     picking = true
                 } else {
                     ensureActive()
@@ -527,10 +614,11 @@ private fun GuangyingDetail(
     BackHandler(enabled = !picking && !confirmTransfer, onBack = close)
     val item = detail.item
     // 详情可能再次返回已失败的原图，优先沿用海报墙补齐的路径。
-    val posterPath = if (state.posterFailures.blocked(lumenImage(item.posterPath, "w342"))) {
+    val posterPath = state.savedPoster(detail.posterKey()) ?: if (state.posterFailures.blocked(lumenImage(item.posterPath, "w342"))) {
         entry.item.posterPath
     } else item.posterPath
-    val multiple = state.selection?.let { it.videos.size > 1 } ?: (detail.fileCount > 1 || item.mediaType == "tv")
+    val multiple = state.selection?.let { it.videos.size > 1 }
+        ?: (cachedEpisodes.size > 1 || detail.fileCount > 1 || item.mediaType == "tv")
     Box(modifier.fillMaxSize().background(MiuixTheme.colorScheme.background)) {
         MediaDetailContent(
             item = item.copy(posterPath = posterPath),
@@ -572,11 +660,14 @@ private fun GuangyingDetail(
             }
         }
         if (picking) {
-            val options = state.selection ?: return@Box
+            val videos = state.selection?.videos ?: cachedEpisodes
             AppSheet(onDismiss = { picking = false }) {
                 Text("选择要播放的视频", fontSize = FontSize.title, fontWeight = FontWeight.Bold)
+                if (state.selection == null) {
+                    TextButton("刷新选集", onClick = { play(refreshEpisodes = true) }, modifier = Modifier.fillMaxWidth())
+                } else if (error.isNotEmpty()) PageMessage(error)
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
-                    items(options.videos, key = { it.id }) { file -> EpisodeRow(file, null) { play(file) } }
+                    items(videos, key = { it.id }) { file -> EpisodeRow(file, null) { play(file) } }
                 }
             }
         }

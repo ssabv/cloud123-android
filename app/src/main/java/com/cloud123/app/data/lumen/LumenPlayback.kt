@@ -24,7 +24,13 @@ internal class LumenSelection(
     val ref: SharedLinkRef,
     val videos: List<LibraryFile>,
     val originals: List<SharedLinkFile>,
-)
+) {
+    /** 列表顺序、同名文件都不能证明文件身份，播放只使用新查询得到的元数据。 */
+    fun matchEpisode(label: LibraryFile): LibraryFile? = videos.singleOrNull {
+        it.id == label.id && it.size == label.size && it.name == label.name &&
+            it.season == label.season && it.episode == label.episode
+    }
+}
 
 /** 播放只读分享。写入和重复提交保护统一由全局分享页处理。 */
 internal interface LumenCloud {

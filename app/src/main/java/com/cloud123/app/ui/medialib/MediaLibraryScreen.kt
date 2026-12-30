@@ -96,8 +96,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewModelScope
 import coil.compose.AsyncImage
-import coil.imageLoader
+import com.cloud123.app.data.PosterCache
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.cloud123.app.AppGraph
@@ -108,6 +109,8 @@ import com.cloud123.app.data.MediaLibraryScanner
 import com.cloud123.app.data.MediaLibraryStore
 import com.cloud123.app.data.PlaybackRecord
 import com.cloud123.app.data.TmdbApi
+import com.cloud123.app.data.lumen.lumenImage
+import com.cloud123.app.data.lumen.posterKey
 import com.cloud123.app.model.PanFile
 import com.cloud123.app.ui.files.AppSheet
 import com.cloud123.app.ui.theme.Control
@@ -137,7 +140,7 @@ internal data class ContinueItem(val item: LibraryItem, val record: PlaybackReco
 /** 播放器会移除主页组合，标签和索引随当前账号的 ViewModelStore 保留。 */
 internal class MediaLibraryTabs : ViewModel() {
     val filter = mutableStateOf("all")
-    val guangying = lazy { GuangyingState() }
+    val guangying = lazy { GuangyingState(viewModelScope) }
 }
 
 /**
@@ -307,6 +310,16 @@ internal fun MediaLibraryScreen(
             modifier = modifier,
         )
         return
+    }
+
+    // 只在媒体库可见、光影阁已授权时预读一次。切入海报墙时取消预解码，缺图由可见卡片加载。
+    LaunchedEffect(guangyingState.session) {
+        if (guangyingState.session?.isValid() != true || guangyingState.index != null) return@LaunchedEffect
+        guangyingState.restoreLocal()
+        val urls = guangyingState.index?.entries.orEmpty().take(12).map { entry ->
+            lumenImage(guangyingState.savedPoster(entry.posterKey()) ?: entry.item.posterPath, "w342")
+        }
+        PosterCache.warmFromDisk(urls)
     }
 
     detail?.let { item ->
@@ -592,34 +605,40 @@ private fun ContinueCard(row: ContinueItem, onClick: () -> Unit) {
     }
 }
 
-// 仅媒体库公开封面按带尺寸的图片 URL 复用磁盘内容，沿用全局缓存和设置页清理入口。
-private val posterImageLoader by lazy {
-    AppGraph.appContext.imageLoader.newBuilder().respectCacheHeaders(false).build()
+/** 断网、超时、限流和服务端临时故障不能证明上次成功的图片已失效。 */
+internal fun isPosterInvalid(error: Throwable): Boolean = when (error) {
+    is coil.network.HttpException -> error.response.code == 404 || error.response.code == 410
+    is java.io.IOException, is kotlinx.coroutines.CancellationException -> false
+    else -> true
 }
 
 @Composable
-private fun MediaPoster(url: String, title: String, onError: () -> Unit = {}) {
+private fun MediaPoster(url: String, title: String, onSuccess: () -> Unit = {}, onError: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val request = remember(context, url) {
         ImageRequest.Builder(context)
             .data(url)
             .memoryCacheKey(url)
-            .diskCacheKey(url)
+            .placeholderMemoryCacheKey(url)
             .memoryCachePolicy(CachePolicy.ENABLED)
             .diskCachePolicy(CachePolicy.ENABLED)
             .build()
     }
     AsyncImage(
         model = request,
-        imageLoader = posterImageLoader,
+        imageLoader = PosterCache.loader,
         contentDescription = title,
         contentScale = ContentScale.Crop,
         modifier = Modifier.fillMaxSize(),
+        onSuccess = { onSuccess() },
         onError = {
             // 200 错误页也可能已写盘，不能让解码失败的响应永久占用此 URL。
-            scope.launch(Dispatchers.IO) { runCatching { posterImageLoader.diskCache?.remove(url) } }
-            onError()
+            val invalid = isPosterInvalid(it.result.throwable)
+            if (invalid && it.result.throwable !is coil.network.HttpException) {
+                scope.launch(Dispatchers.IO) { runCatching { PosterCache.remove(url) } }
+            }
+            onError(invalid)
         },
     )
 }
@@ -628,7 +647,8 @@ private fun MediaPoster(url: String, title: String, onError: () -> Unit = {}) {
 internal fun PosterCard(
     item: LibraryItem,
     poster: String = TmdbApi.posterUrl(item.posterPath, "w342"),
-    onImageError: () -> Unit = {},
+    onImageSuccess: () -> Unit = {},
+    onImageError: (Boolean) -> Unit = {},
     onClick: () -> Unit,
 ) {
     Card(
@@ -645,7 +665,7 @@ internal fun PosterCard(
                 .libraryCover(item.key),
         ) {
             if (poster.isNotBlank()) {
-                MediaPoster(poster, item.title, onImageError)
+                MediaPoster(poster, item.title, onImageSuccess, onImageError)
             }
             if (item.rating > 0) {
                 Box(

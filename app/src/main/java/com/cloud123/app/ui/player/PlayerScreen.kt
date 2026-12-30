@@ -105,6 +105,7 @@ import com.cloud123.app.core.FileCategory
 import com.cloud123.app.core.FillMode
 import com.cloud123.app.core.PlayMode
 import com.cloud123.app.core.PlayerCacheLevel
+import com.cloud123.app.data.PlaybackCache
 import com.cloud123.app.core.PlayerLanguage
 import com.cloud123.app.core.PlayerOrientation
 import com.cloud123.app.core.PlayerSettings
@@ -401,6 +402,7 @@ private fun PlayerRuntime(
             runCatching { saveProgress(engine) }
             if (player === engine) player = null
             runCatching { engine.release() }
+            built.cacheUse?.close()
             runCatching { built.assHandler?.release() }
             if (assHandler === built.assHandler) assHandler = null
         }
@@ -443,7 +445,7 @@ private fun PlayerRuntime(
                 runCatching {
                     val url = next.downloadUrl.takeIf(MediaSourceRepository::isDirectMediaUrl)
                         ?: MediaSourceRepository.downloadInfo(next)
-                    com.cloud123.app.data.PlaybackCache.preload(context, url, next.etag.ifEmpty { next.id }, PlayerSettings.cacheLevel)
+                    PlaybackCache.preload(context, url, next.etag.ifEmpty { next.id }, PlayerSettings.cacheLevel)
                 }
                 break
             }
@@ -1365,7 +1367,7 @@ private fun PlayerRuntime(
 
 // ===== 播放器构建 =====
 
-private data class BuiltPlayer(val player: ExoPlayer, val assHandler: AssHandler?)
+private data class BuiltPlayer(val player: ExoPlayer, val assHandler: AssHandler?, val cacheUse: java.io.Closeable?)
 
 @OptIn(UnstableApi::class)
 private fun buildPlayer(
@@ -1383,9 +1385,6 @@ private fun buildPlayer(
     onCues: (List<CueLine>) -> Unit,
     onBandwidth: (Long) -> Unit,
 ): BuiltPlayer {
-    val dataSourceFactory = if (requestHeaders.isNotEmpty()) {
-        OkHttpDataSource.Factory(sharedPlaybackHttp(AppGraph.http, requestHeaders))
-    } else com.cloud123.app.data.PlaybackCache.factory(context, cacheLevel)
     // GB 档位落盘缓存；解码前堆内存缓冲独立限制，避免大缓存导致 OOM。
     val maxBufferMs = (cacheLevel.readaheadSeconds * 1000).coerceIn(30_000, 60_000)
     val targetBytes = cacheLevel.maxBytes.coerceAtMost(128L * 1024 * 1024).toInt()
@@ -1437,7 +1436,15 @@ private fun buildPlayer(
         )
     }
     var engineForCleanup: ExoPlayer? = null
+    var cacheUse: java.io.Closeable? = null
     try {
+    val dataSourceFactory: androidx.media3.datasource.DataSource.Factory = if (requestHeaders.isNotEmpty()) {
+        OkHttpDataSource.Factory(sharedPlaybackHttp(AppGraph.http, requestHeaders))
+    } else {
+        val lease = PlaybackCache.acquire(context, cacheLevel)
+        cacheUse = lease
+        lease?.value ?: PlaybackCache.upstream()
+    }
     val activeRenderers = if (assHandler != null) renderers.withAssRenderersSupport(assHandler) else renderers
     val mediaSourceFactory = if (assHandler != null) {
         val parserFactory = AssSubtitleParserFactory(assHandler)
@@ -1537,9 +1544,10 @@ private fun buildPlayer(
             onBandwidth(bitrateEstimate)
         }
     })
-    return BuiltPlayer(engine, assHandler)
+    return BuiltPlayer(engine, assHandler, cacheUse)
     } catch (error: Throwable) {
         runCatching { engineForCleanup?.release() }
+        cacheUse?.close()
         runCatching { assHandler?.release() }
         throw error
     }
