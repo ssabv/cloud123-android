@@ -204,9 +204,11 @@ internal fun LoginContent(
         contentAlignment = Alignment.Center,
     ) {
         val compact = maxHeight < 600.dp
+        val narrow = maxWidth < 360.dp
+        val inset = if (narrow || compact) Space.sm else Space.md
         Column(
             modifier = Modifier.widthIn(max = 448.dp).fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(horizontal = if (maxWidth < 360.dp) Space.md else Space.xl, vertical = Space.md),
+                .padding(horizontal = if (narrow) Space.md else Space.xl, vertical = Space.md),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.weight(1f))
@@ -234,7 +236,6 @@ internal fun LoginContent(
                 color = colors.onSurfaceVariantSummary,
             )
             Spacer(Modifier.height(if (compact) Space.md else Space.xxl))
-            val inset = if (maxWidth < 360.dp || compact) Space.sm else Space.md
             Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(inset)) {
                 Column(verticalArrangement = Arrangement.spacedBy(if (compact) Space.sm else Space.md)) {
                     // Keep the same editable field and its contents when changing the keyboard.
