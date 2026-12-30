@@ -204,7 +204,7 @@ internal fun LoginContent(
         contentAlignment = Alignment.Center,
     ) {
         val compact = maxHeight < 600.dp
-        val narrow = maxWidth < 360.dp
+        val narrow = maxWidth <= 360.dp
         val inset = if (narrow || compact) Space.sm else Space.md
         Column(
             modifier = Modifier.widthIn(max = 448.dp).fillMaxSize().verticalScroll(rememberScrollState())
@@ -215,7 +215,7 @@ internal fun LoginContent(
             Box(Modifier.size(if (compact) 56.dp else Control.avatarSize)) {
                 Image(
                     painter = painterResource(R.drawable.ic_brand),
-                    contentDescription = null,
+                    contentDescription = "123云盘",
                     modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(if (compact) Radius.md else Radius.lg)),
                 )
             }
