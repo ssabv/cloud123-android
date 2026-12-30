@@ -7,7 +7,7 @@
 | 组件 | 使用位置 | 许可 |
 | --- | --- | --- |
 | AndroidX、Jetpack Compose、Media3 ExoPlayer/HLS/UI/Effect、DataStore、WorkManager、DocumentFile、ExifInterface | Android 基础、界面、播放和系统集成 | Apache License 2.0 |
-| Miuix Compose KMP 0.9.5-rc06 | 应用界面 | Apache License 2.0 |
+| Miuix Compose KMP 0.9.5-rc08 | 应用界面 | Apache License 2.0 |
 | Kotlin、kotlinx.serialization | 语言运行库和序列化 | Apache License 2.0 |
 | OkHttp 4.12.0 | HTTP 请求 | Apache License 2.0 |
 | Coil 2.7.0 | 图片加载 | Apache License 2.0 |
@@ -22,7 +22,7 @@
 上游来源：
 
 - [AndroidX / Media3](https://github.com/androidx/media)
-- [Miuix](https://github.com/compose-miuix-ui/miuix/tree/v0.9.5-rc06)
+- [Miuix](https://github.com/compose-miuix-ui/miuix/tree/v0.9.5-rc08)
 - [Kotlin](https://github.com/JetBrains/kotlin)
 - [OkHttp](https://github.com/square/okhttp)
 - [Coil](https://github.com/coil-kt/coil)

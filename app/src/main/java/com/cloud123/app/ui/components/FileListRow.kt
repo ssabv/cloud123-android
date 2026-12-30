@@ -75,7 +75,9 @@ fun FileListRow(
     }
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.defaultColors(color = Color.Transparent),
+        colors = CardDefaults.defaultColors(
+            color = if (selected == true) MiuixTheme.colorScheme.tertiaryContainer else Color.Transparent,
+        ),
         cornerRadius = 0.dp,
         showIndication = true,
         onClick = onClick,
@@ -102,7 +104,7 @@ fun FileListRow(
                         Card(
                             modifier = Modifier.size(Control.touch),
                             colors = CardDefaults.defaultColors(color = Color.Transparent),
-                            cornerRadius = 40.dp,
+                            cornerRadius = Control.touch / 2,
                             showIndication = true,
                             onClick = onMore,
                             onLongPress = onLongClick,

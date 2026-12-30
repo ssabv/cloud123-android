@@ -4,7 +4,13 @@ import com.cloud123.app.data.SharedLinkRef
 import com.cloud123.app.data.lumen.LumenPlaylist
 import com.cloud123.app.ui.displayMessage
 import com.cloud123.app.ui.userMessage
+import com.cloud123.app.ui.components.NoticeAction
+import com.cloud123.app.ui.components.ActionButton
+import com.cloud123.app.ui.components.noticeViewport
+import com.cloud123.app.ui.components.CollectionError
 import com.cloud123.app.ui.components.PageMessage
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.draw.drawWithCache
@@ -16,6 +22,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.CancellationException
 import com.cloud123.app.ui.theme.MiuixSymbols
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -31,6 +38,9 @@ import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.cloud123.app.ui.components.CollectionNotice
+import com.cloud123.app.ui.components.CoverPlaceholder
+import com.cloud123.app.ui.components.loadingCollection
 import com.cloud123.app.ui.components.CloudSearch
 import com.cloud123.app.ui.components.PageIconButton
 import com.cloud123.app.ui.components.PageScaffold
@@ -90,6 +100,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -490,12 +501,12 @@ internal fun MediaLibraryScreen(
 private fun LibrarySummary(count: Int, lastScanAt: Long) {
     Text(
         text = buildString {
-                    append(if (count == 0) "还没有海报" else "$count 部作品")
-                    if (lastScanAt > 0) {
-                        append(" · 更新于 ")
-                        append(SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(lastScanAt)))
-                    }
-                },
+            append("$count 部作品")
+            if (lastScanAt > 0) {
+                append(" · 更新于 ")
+                append(SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(lastScanAt)))
+            }
+        },
         modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.sm),
         color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = FontSize.caption,
     )
@@ -643,6 +654,26 @@ private fun MediaPoster(url: String, title: String, onSuccess: () -> Unit = {}, 
     )
 }
 
+internal val PosterColumns = GridCells.Adaptive(minSize = 92.dp)
+
+internal fun posterGridPadding(bottomClearance: Dp) = PaddingValues(
+    start = Space.sm, end = Space.sm, bottom = bottomClearance + Space.md,
+)
+
+@Composable
+internal fun PosterGridPlaceholder(bottomClearance: Dp) {
+    LazyVerticalGrid(
+        columns = PosterColumns,
+        modifier = Modifier.fillMaxSize().loadingCollection("正在加载影片"),
+        userScrollEnabled = false,
+        contentPadding = posterGridPadding(bottomClearance),
+        horizontalArrangement = Arrangement.spacedBy(Space.xs),
+        verticalArrangement = Arrangement.spacedBy(Space.md),
+    ) {
+        items(24) { CoverPlaceholder(2f / 3f) }
+    }
+}
+
 @Composable
 internal fun PosterCard(
     item: LibraryItem,
@@ -661,7 +692,7 @@ internal fun PosterCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .squircleClip(13.dp)
+                .squircleClip(Control.tileCoverRadius)
                 .libraryCover(item.key),
         ) {
             if (poster.isNotBlank()) {
@@ -671,10 +702,10 @@ internal fun PosterCard(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(6.dp)
+                        .padding(Space.xs)
                         .clip(RoundedCornerShape(Radius.pill))
                         .background(Color.Black.copy(alpha = 0.62f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .padding(horizontal = Space.xs, vertical = Space.xxxs),
                 ) {
                     Text(
                         text = "★ %.1f".format(item.rating),
@@ -687,10 +718,10 @@ internal fun PosterCard(
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(6.dp)
+                    .padding(Space.xs)
                     .clip(RoundedCornerShape(Radius.pill))
                     .background(Color.Black.copy(alpha = 0.58f))
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                    .padding(horizontal = Space.xs, vertical = Space.xxxs),
             ) {
                 Text(
                     text = if (item.mediaType == "tv") "剧集" else "电影",
@@ -699,15 +730,15 @@ internal fun PosterCard(
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(Space.xs))
         Text(
             text = item.title,
-            fontSize = FontSize.caption,
+            fontSize = FontSize.sub,
             fontWeight = FontWeight.Medium,
             color = MiuixTheme.colorScheme.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            lineHeight = 16.sp,
+            lineHeight = 20.sp,
         )
         Text(
             text = buildString {
@@ -718,7 +749,8 @@ internal fun PosterCard(
                 }
             },
             fontSize = FontSize.caption,
-            color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+            lineHeight = 16.sp,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -727,15 +759,28 @@ internal fun PosterCard(
 
 @Composable
 internal fun LibraryFilters(filter: String, onFilter: (String) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-            .padding(horizontal = Space.sm, vertical = Space.xs),
-        horizontalArrangement = Arrangement.spacedBy(Space.xs),
-    ) {
-        FilterPill("全部", filter == "all") { onFilter("all") }
-        FilterPill("电影", filter == "movie") { onFilter("movie") }
-        FilterPill("剧集", filter == "tv") { onFilter("tv") }
-        FilterPill("光影阁", filter == GUANGYING_FILTER) { onFilter(GUANGYING_FILTER) }
+    val filters = listOf("all", "movie", "tv", GUANGYING_FILTER)
+    val labels = listOf("全部", "电影", "剧集", "光影阁")
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.xs)) {
+        val minimumTab = with(LocalDensity.current) { FontSize.body.toDp() * 3 } + Space.md
+        if (maxWidth >= minimumTab * labels.size) {
+            TabRowWithContour(
+                tabs = labels,
+                selectedTabIndex = filters.indexOf(filter).coerceAtLeast(0),
+                modifier = Modifier.fillMaxWidth(),
+                maxWidth = 448.dp,
+                onTabSelected = { onFilter(filters[it]) },
+            )
+        } else {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(Space.xs),
+            ) {
+                labels.forEachIndexed { index, label ->
+                    FilterPill(label, filter == filters[index]) { onFilter(filters[index]) }
+                }
+            }
+        }
     }
 }
 
@@ -746,8 +791,9 @@ private fun FilterPill(label: String, active: Boolean, onClick: () -> Unit) {
         onClick = onClick,
         modifier = Modifier.semantics { selected = active },
         colors = if (active) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),
-        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        insideMargin = PaddingValues(horizontal = Space.sm, vertical = Space.xs),
         minWidth = 0.dp,
+        minHeight = Control.touch,
     )
 }
 
@@ -765,7 +811,7 @@ private fun RatingSortButton(active: Boolean, ascending: Boolean, onClick: () ->
             .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick)
             .heightIn(min = Control.touch)
             .semantics { selected = active }
-            .padding(horizontal = 14.dp, vertical = 5.dp),
+            .padding(horizontal = Space.sm, vertical = Space.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -786,6 +832,7 @@ private fun RatingSortButton(active: Boolean, ascending: Boolean, onClick: () ->
 
 @Composable
 private fun EmptyLibrary(
+    modifier: Modifier,
     configured: Boolean,
     setupMessage: String,
     scanning: Boolean,
@@ -794,53 +841,27 @@ private fun EmptyLibrary(
     onScan: () -> Unit,
     onConfigure: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 80.dp, start = Space.lg, end = Space.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    CollectionNotice(
+        icon = MiuixSymbols.video,
+        title = if (configured) "生成你的媒体库海报墙" else "先配置媒体库",
+        description = if (configured) {
+            "扫描「${rootName.ifBlank { "媒体库" }}」中的电影与剧集，自动匹配 TMDB 海报。"
+        } else setupMessage,
+        modifier = modifier,
     ) {
-        Box(
-            modifier = Modifier
-                .size(82.dp)
-                .clip(RoundedCornerShape(Radius.lg))
-                .background(MiuixTheme.colorScheme.tertiaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = MiuixSymbols.video,
-                contentDescription = null,
-                tint = MiuixTheme.colorScheme.primary,
-                modifier = Modifier.size(40.dp),
+        if (configured && error.isNotBlank()) {
+            Text(
+                error, fontSize = FontSize.sub, lineHeight = 20.sp, color = MiuixTheme.colorScheme.error,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
+            Spacer(Modifier.height(Space.sm))
         }
-        Spacer(Modifier.height(Space.lg))
-        Text(
-            text = if (configured) "生成你的媒体库海报墙" else "先配置媒体库",
-            fontSize = FontSize.title,
-            fontWeight = FontWeight.Bold,
-            color = MiuixTheme.colorScheme.onSurface,
-        )
-        Spacer(Modifier.height(Space.xs))
-        Text(
-            text = if (configured) {
-                "扫描「${rootName.ifBlank { "媒体库" }}」中的电影与剧集，自动匹配 TMDB 海报。" +
-                    if (error.isNotBlank()) "\n$error" else ""
-            } else {
-                setupMessage
-            },
-            fontSize = FontSize.sub,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            lineHeight = 21.sp,
-        )
-        Spacer(Modifier.height(Space.xl))
-        Button(
+        ActionButton(
+            text = if (configured) "扫描媒体库" else "配置媒体库",
             onClick = if (configured) onScan else onConfigure,
             enabled = !scanning,
-            colors = ButtonDefaults.buttonColorsPrimary(),
-            insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        ) { Text(if (configured) "扫描媒体库" else "去配置", color = MiuixTheme.colorScheme.onPrimary) }
+            modifier = Modifier.widthIn(min = 112.dp),
+        )
     }
 }
 
@@ -1204,6 +1225,7 @@ private fun formatDuration(ms: Long): String {
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MediaLibraryContent(
     bottomClearance: Dp,
@@ -1254,81 +1276,89 @@ internal fun MediaLibraryContent(
                     onQuery = onQuery,
                     onCancel = { onSearchMode(false); onQuery("") },
                 )
-            } else {
+            } else if (items.isNotEmpty()) {
                 LibrarySummary(items.size, lastScanAt)
             }
 
+            if (reading) {
+                PosterGridPlaceholder(bottomClearance)
+                return@PageScaffold
+            }
+            if (items.isEmpty()) {
+                val viewport = Modifier.padding(bottom = bottomClearance).noticeViewport()
+                if (readError.isNotBlank()) {
+                    CollectionError("媒体库读取失败", readError, viewport, onRetry = onReload)
+                } else {
+                    EmptyLibrary(
+                        modifier = viewport,
+                        configured = configured,
+                        setupMessage = setupMessage,
+                        scanning = scanning,
+                        error = scanError,
+                        rootName = rootName,
+                        onScan = onScan,
+                        onConfigure = onOpenOrganize,
+                    )
+                }
+                return@PageScaffold
+            }
             if (readError.isNotBlank()) {
                 PageMessage(readError, actionLabel = "重试读取", onAction = onReload)
-            } else if (items.isNotEmpty() && scanError.isNotBlank() && !scanning) {
+            } else if (scanError.isNotBlank() && !scanning) {
                 PageMessage(scanError, actionLabel = "重试扫描", onAction = onScan)
             }
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 92.dp),
+                columns = PosterColumns,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = Space.sm,
-                    end = Space.sm,
-                    bottom = bottomClearance + 18.dp,
-                ),
+                contentPadding = posterGridPadding(bottomClearance),
                 horizontalArrangement = Arrangement.spacedBy(Space.xs),
                 verticalArrangement = Arrangement.spacedBy(Space.md),
             ) {
-                if (reading) {
+                if (!searchMode && continueItems.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Box(Modifier.fillMaxWidth().padding(Space.xl), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
-                        }
+                        SectionTitle("观看记录", "${continueItems.size} 部")
                     }
-                } else if (items.isEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        EmptyLibrary(
-                            configured = configured,
-                            setupMessage = setupMessage,
-                            scanning = scanning,
-                            error = scanError,
-                            rootName = rootName,
-                            onScan = onScan,
-                            onConfigure = onOpenOrganize,
-                        )
-                    }
-                } else {
-                    if (!searchMode && continueItems.isNotEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            SectionTitle("观看记录", "${continueItems.size} 部")
-                        }
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(Space.sm),
-                                contentPadding = PaddingValues(end = Space.sm),
-                            ) {
-                                rowItems(continueItems, key = { it.item.key }) { row ->
-                                    ContinueCard(
-                                        row = row,
-                                        onClick = { onDetail(row.item) },
-                                    )
-                                }
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                            contentPadding = PaddingValues(end = Space.sm),
+                        ) {
+                            rowItems(continueItems, key = { it.item.key }) { row ->
+                                ContinueCard(
+                                    row = row,
+                                    onClick = { onDetail(row.item) },
+                                )
                             }
                         }
                     }
-                    item(span = { GridItemSpan(maxLineSpan) }) {
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth().padding(top = Space.xs),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalArrangement = Arrangement.spacedBy(Space.xxs),
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = Space.xs),
+                            modifier = Modifier.heightIn(min = Control.touch),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
                                 text = if (searchMode) "搜索结果" else if (ratingFirst) "按评分排序" else "最近添加",
                                 fontSize = FontSize.headline,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 color = MiuixTheme.colorScheme.onSurface,
                             )
                             Spacer(Modifier.width(Space.xs))
                             Text(
-                                text = "${visible.size}",
+                                text = "${visible.size} 部",
                                 fontSize = FontSize.caption,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
-                            Spacer(Modifier.weight(1f))
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             if (ratingFirst) FilterPill("最近添加", false, onSortByRecent)
                             RatingSortButton(
                                 active = ratingFirst,
@@ -1337,23 +1367,25 @@ internal fun MediaLibraryContent(
                             )
                         }
                     }
-                    if (visible.isEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Box(
-                                Modifier.fillMaxWidth().padding(vertical = 60.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = if (query.isNotBlank()) "没有匹配的影片" else "这个分类还没有影片",
-                                    fontSize = FontSize.sub,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                )
+                }
+                if (visible.isEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        val searching = query.isNotBlank()
+                        CollectionNotice(
+                            icon = if (searching) MiuixSymbols.search else MiuixSymbols.video,
+                            title = if (searching) "没有匹配的影片" else "这个分类还没有影片",
+                            modifier = Modifier,
+                        ) {
+                            if (searching) {
+                                NoticeAction("清除关键词") { onQuery("") }
+                            } else {
+                                NoticeAction("查看全部影片") { onFilter("all") }
                             }
                         }
-                    } else {
-                        gridItems(visible, key = { it.key }) { item ->
-                            PosterCard(item = item, onClick = { onDetail(item) })
-                        }
+                    }
+                } else {
+                    gridItems(visible, key = { it.key }) { item ->
+                        PosterCard(item = item, onClick = { onDetail(item) })
                     }
                 }
             }

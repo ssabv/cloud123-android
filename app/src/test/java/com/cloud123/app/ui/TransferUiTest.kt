@@ -6,6 +6,7 @@ import com.cloud123.app.data.UploadPhase
 import com.cloud123.app.data.UploadTask
 import com.cloud123.app.ui.transfer.TransferSection
 import com.cloud123.app.ui.transfer.section
+import com.cloud123.app.ui.transfer.transferPercent
 import com.cloud123.app.ui.transfer.transferSizeLabel
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -31,6 +32,15 @@ class TransferUiTest {
         assertEquals(TransferSection.ATTENTION, task.copy(status = DownloadManager.STATUS_FAILED).section)
         assertEquals(TransferSection.ATTENTION, task.copy(legacyFinished = true).section)
         assertEquals(TransferSection.DONE, task.copy(legacyFinished = true, status = DownloadManager.STATUS_SUCCESSFUL).section)
+    }
+
+    @Test fun percentageRequiresSizeOrReportedProgress() {
+        assertEquals(null, transferPercent(0f, -1))
+        assertEquals(null, transferPercent(0f, 0))
+        assertEquals(0, transferPercent(0f, 1024))
+        assertEquals(29, transferPercent(29 / 100f, 0))
+        assertEquals(99, transferPercent(0.9999f, 1024))
+        assertEquals(100, transferPercent(1f, 1024))
     }
 
     @Test fun unknownTotalShowsOnlyTheBytesTransferred() {

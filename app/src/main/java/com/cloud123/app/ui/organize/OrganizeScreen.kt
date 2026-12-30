@@ -9,7 +9,7 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Ai
 import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Edit
-import top.yukonga.miuix.kmp.icon.symbol.Error1
+import top.yukonga.miuix.kmp.icon.symbol.ErrorBold
 import top.yukonga.miuix.kmp.icon.symbol.Favorites
 import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.icon.symbol.FolderFill
@@ -3121,7 +3121,7 @@ internal fun OrganizeSettingsOverview(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         SettingsIcon(
-                            if (ready) MiuixIcons.Symbol.Ok else MiuixIcons.Symbol.Error1,
+                            if (ready) MiuixIcons.Symbol.Ok else MiuixIcons.Symbol.ErrorBold,
                             danger = !ready,
                         )
                         Spacer(Modifier.width(Space.sm))

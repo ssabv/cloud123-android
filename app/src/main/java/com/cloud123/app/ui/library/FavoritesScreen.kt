@@ -2,6 +2,9 @@ package com.cloud123.app.ui.library
 
 import com.cloud123.app.ui.userMessage
 import androidx.activity.compose.BackHandler
+import com.cloud123.app.ui.components.NoticeAction
+import com.cloud123.app.ui.components.noticeViewport
+import com.cloud123.app.ui.components.CollectionNotice
 import com.cloud123.app.ui.components.PageMessage
 import com.cloud123.app.ui.theme.MiuixSymbols
 import top.yukonga.miuix.kmp.basic.TextFieldDefaults
@@ -54,7 +57,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -66,7 +68,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -1046,32 +1047,12 @@ internal fun FavoritesContent(
             }
 
             if (allItems.isEmpty() && groups.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(horizontal = 32.dp).padding(bottom = 64.dp),
-                    ) {
-                        Box(
-                            Modifier.size(100.dp)
-                                .shadow(3.dp, CircleShape)
-                                .background(MiuixTheme.colorScheme.surface, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(MiuixSymbols.favorites, null, modifier = Modifier.size(38.dp), tint = MiuixTheme.colorScheme.onSurface)
-                        }
-                        Spacer(Modifier.height(Space.lg))
-                        Text("还没有收藏", fontSize = FontSize.title, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
-                        Spacer(Modifier.height(Space.sm))
-                        Text(
-                            "在文件详情页或多选栏点「收藏」，把文件与文件夹收进这里；收藏只存本机，可分组、写备注。",
-                            fontSize = FontSize.sub,
-                            lineHeight = 23.sp,
-                            textAlign = TextAlign.Center,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            modifier = Modifier.widthIn(max = 300.dp),
-                        )
-                    }
-                }
+                CollectionNotice(
+                    icon = MiuixSymbols.favorites,
+                    title = "还没有收藏",
+                    description = "在文件详情页或多选栏点「收藏」\n收藏仅保存在本机，可分组和添加备注",
+                    modifier = Modifier.navigationBarsPadding().noticeViewport(),
+                )
             } else {
                 LazyColumn(Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
                     item {
@@ -1136,17 +1117,12 @@ internal fun FavoritesContent(
                     }
                     if (visible.isEmpty()) {
                         item {
-                            Column(
-                                Modifier.fillMaxWidth().padding(vertical = 48.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Icon(MiuixSymbols.search, null, modifier = Modifier.size(40.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
-                                Spacer(Modifier.height(Space.sm))
-                                Text(
-                                    if (query.isNotBlank()) "没有匹配的收藏" else "该分组还没有收藏",
-                                    fontSize = FontSize.sub,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                )
+                            if (query.isNotBlank()) {
+                                CollectionNotice(MiuixSymbols.search, "没有匹配的收藏", Modifier) {
+                                    NoticeAction("清空搜索") { onQuery("") }
+                                }
+                            } else {
+                                CollectionNotice(MiuixSymbols.favorites, "该分组还没有收藏", Modifier)
                             }
                         }
                     } else {

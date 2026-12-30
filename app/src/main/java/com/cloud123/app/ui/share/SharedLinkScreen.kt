@@ -1,6 +1,9 @@
 package com.cloud123.app.ui.share
 
 import com.cloud123.app.ui.userMessage
+import com.cloud123.app.ui.components.PreferenceGroup
+import com.cloud123.app.ui.components.FormError
+import com.cloud123.app.ui.components.ActionButton
 import com.cloud123.app.ui.components.readPlainText
 
 import com.cloud123.app.ui.components.copyPlainText
@@ -35,6 +38,7 @@ import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import com.cloud123.app.ui.components.PageIconButton
 import com.cloud123.app.ui.components.PageScaffold
@@ -59,7 +63,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -74,7 +77,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.TextStyle
@@ -101,7 +103,6 @@ import com.cloud123.app.ui.files.AppSheet
 import com.cloud123.app.ui.files.CloudFolderPickerSheet
 import com.cloud123.app.ui.theme.Control
 import com.cloud123.app.ui.theme.FontSize
-import com.cloud123.app.ui.theme.Radius
 import com.cloud123.app.ui.theme.Space
 import java.net.SocketTimeoutException
 import kotlinx.coroutines.Job
@@ -885,111 +886,97 @@ internal fun SharedLinkContent(
     ) {
 
         if (!hasLink) {
-            Column(Modifier.padding(horizontal = Space.md, vertical = Space.sm)) {
-                Text("打开分享", fontSize = FontSize.sub, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
-                Spacer(Modifier.height(Space.xs))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(Radius.sm))
-                        .background(MiuixTheme.colorScheme.surface)
-                        .padding(horizontal = Space.sm),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+            PreferenceGroup("分享链接") {
+                Column(Modifier.padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                     TextField(
                         value = input,
                         onValueChange = onInput,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                         label = "粘贴 123 分享链接",
                         useLabelAsPlaceholder = true,
                         singleLine = true,
-                        insideMargin = DpSize(12.dp, 10.dp),
-                        textStyle = TextStyle(fontSize = FontSize.body, color = MiuixTheme.colorScheme.onSurface),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        trailingIcon = {
+                            IconButton(onClick = onPaste, modifier = Modifier.size(Control.touch)) {
+                                Icon(MiuixSymbols.paste, "粘贴分享链接", Modifier.size(Control.iconMd), tint = MiuixTheme.colorScheme.primary)
+                            }
+                        },
                     )
-                    IconButton(onClick = onPaste, modifier = Modifier.size(Control.touch)) {
-                        Icon(MiuixSymbols.paste, contentDescription = "粘贴分享链接", modifier = Modifier.size(24.dp), tint = MiuixTheme.colorScheme.primary)
-                    }
+                    if (error.isNotBlank()) FormError(error)
+                    ActionButton(
+                        text = if (loading) "正在打开…" else "打开分享",
+                        onClick = onOpen,
+                        enabled = input.isNotBlank() && !loading,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
-                Spacer(Modifier.height(Space.sm))
-                Button(
-                    onClick = onOpen,
-                    enabled = input.isNotBlank() && !loading,
-                    modifier = Modifier.fillMaxWidth().height(Control.buttonHeight),
-                    colors = ButtonDefaults.buttonColorsPrimary(),
-                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                ) { Text(if (loading) "正在打开…" else "打开分享", fontSize = FontSize.body, color = MiuixTheme.colorScheme.onPrimary) }
-                if (error.isNotEmpty()) {
-                    Spacer(Modifier.height(Space.sm))
-                    Text(error, fontSize = FontSize.caption, color = MiuixTheme.colorScheme.error)
-                }
-
-                Spacer(Modifier.height(Space.lg))
-                HorizontalDivider(thickness = Control.hairline, color = MiuixTheme.colorScheme.dividerLine)
-                Spacer(Modifier.height(Space.md))
-                Text("秒传转存导入", fontSize = FontSize.sub, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
-                Spacer(Modifier.height(Space.xs))
-                Text(
-                    "支持 JSON、123FLCP/123FSLink V1/V2、.123share 和多条链接。重名不覆盖、不自动保留副本；秒传未命中不会下载补传。二级种子会保留在目标目录，不自动删除。",
-                    fontSize = FontSize.caption,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-                Spacer(Modifier.height(Space.sm))
-                TextField(
-                    value = importInput,
-                    onValueChange = onImportInput,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp, max = 210.dp),
-                    label = "粘贴秒传 JSON / 链接",
-                    useLabelAsPlaceholder = true,
-                    singleLine = false,
-                    insideMargin = DpSize(12.dp, 10.dp),
-                    textStyle = TextStyle(fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurface),
-                )
-                Spacer(Modifier.height(Space.xs))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(text = "粘贴", onClick = onImportPaste, enabled = !importBusy)
-                    Button(
+            }
+            PreferenceGroup("秒传转存导入") {
+                Column(Modifier.padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                    Text(
+                        "支持 JSON、123FLCP/123FSLink V1/V2、.123share 和多条链接。",
+                        fontSize = FontSize.sub, lineHeight = 20.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                    TextField(
+                        value = importInput,
+                        onValueChange = onImportInput,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp, max = 210.dp),
+                        label = "粘贴秒传 JSON 或链接",
+                        useLabelAsPlaceholder = true,
+                        singleLine = false,
+                        textStyle = TextStyle(fontSize = FontSize.sub, color = MiuixTheme.colorScheme.onSurface),
+                        trailingIcon = {
+                            IconButton(onClick = onImportPaste, enabled = !importBusy, modifier = Modifier.size(Control.touch)) {
+                                Icon(MiuixSymbols.paste, "粘贴秒传内容", Modifier.size(Control.iconMd),
+                                    tint = if (importBusy) MiuixTheme.colorScheme.onSurfaceVariantActions else MiuixTheme.colorScheme.primary)
+                            }
+                        },
+                    )
+                    Text(
+                        "重名文件不覆盖，也不自动保留副本。秒传未命中时不会下载补传。二级种子会保留在目标目录。",
+                        fontSize = FontSize.footnote, lineHeight = 20.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                    ActionButton(
+                        text = if (importBusy) "正在导入…" else "解析并选择目录",
                         onClick = onImport,
                         enabled = importInput.isNotBlank() && !importBusy,
-                        modifier = Modifier.weight(1f).height(Control.buttonHeight),
-                        colors = ButtonDefaults.buttonColorsPrimary(),
-                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    ) { Text(if (importBusy) "正在导入…" else "解析并选择目录", fontSize = FontSize.body, color = MiuixTheme.colorScheme.onPrimary) }
-                }
-                if (importProgress.isNotBlank()) {
-                    Spacer(Modifier.height(Space.xs))
-                    Text(importProgress, fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                }
-                importResult?.let { result ->
-                    Spacer(Modifier.height(Space.sm))
-                    Text(
-                        "成功 ${result.succeeded} · 未命中 ${result.misses} · 失败 ${result.failures} · 结果不明 ${result.unknown} · 无效 ${result.invalid}",
-                        fontSize = FontSize.caption,
-                        fontWeight = FontWeight.Medium,
-                        color = MiuixTheme.colorScheme.onSurface,
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    if (result.retainedSeeds.isNotEmpty()) {
-                        Text("种子已保留：${result.retainedSeeds.joinToString("、")}", fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    if (importProgress.isNotBlank()) {
+                        Text(importProgress, fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     }
-                    result.items.take(20).forEach { item ->
-                        val label = when (item.status) {
-                            FastlinkImportStatus.SUCCESS -> "成功"
-                            FastlinkImportStatus.MISS -> "未命中"
-                            FastlinkImportStatus.FAILED -> "失败"
-                            FastlinkImportStatus.UNKNOWN -> "结果不明"
+                    importResult?.let { result ->
+                        Text(
+                            "成功 ${result.succeeded} · 未命中 ${result.misses} · 失败 ${result.failures} · 结果不明 ${result.unknown} · 无效 ${result.invalid}",
+                            fontSize = FontSize.caption,
+                            fontWeight = FontWeight.Medium,
+                            color = MiuixTheme.colorScheme.onSurface,
+                        )
+                        if (result.retainedSeeds.isNotEmpty()) {
+                            Text("种子已保留：${result.retainedSeeds.joinToString("、")}", fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                         }
-                        Text("$label：${item.entry.path}${item.message.takeIf(String::isNotBlank)?.let { "（$it）" }.orEmpty()}", fontSize = FontSize.caption, color = if (item.status == FastlinkImportStatus.UNKNOWN || item.status == FastlinkImportStatus.FAILED) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                    }
-                    if (result.items.size > 20) Text("其余 ${result.items.size - 20} 项请按统计信息核对", fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-                        if (result.retryableCount > 0) {
-                            TextButton(text = "仅重试明确失败 ${result.retryableCount} 项", onClick = onRetryImport, enabled = !importBusy)
+                        result.items.take(20).forEach { item ->
+                            val label = when (item.status) {
+                                FastlinkImportStatus.SUCCESS -> "成功"
+                                FastlinkImportStatus.MISS -> "未命中"
+                                FastlinkImportStatus.FAILED -> "失败"
+                                FastlinkImportStatus.UNKNOWN -> "结果不明"
+                            }
+                            Text("$label：${item.entry.path}${item.message.takeIf(String::isNotBlank)?.let { "（$it）" }.orEmpty()}", fontSize = FontSize.caption, color = if (item.status == FastlinkImportStatus.UNKNOWN || item.status == FastlinkImportStatus.FAILED) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurfaceVariantSummary)
                         }
-                        TextButton(text = "清空 / 新建", onClick = onResetImport, enabled = !importBusy)
+                        if (result.items.size > 20) Text("其余 ${result.items.size - 20} 项请按统计信息核对", fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                            if (result.retryableCount > 0) {
+                                TextButton(text = "仅重试明确失败 ${result.retryableCount} 项", onClick = onRetryImport, enabled = !importBusy)
+                            }
+                            TextButton(text = "清空 / 新建", onClick = onResetImport, enabled = !importBusy)
+                        }
                     }
                 }
             }
+            Spacer(Modifier.navigationBarsPadding().height(Space.xl))
 
         } else {
             if (!searchMode) {

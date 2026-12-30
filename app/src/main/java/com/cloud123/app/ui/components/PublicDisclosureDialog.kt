@@ -2,26 +2,30 @@ package com.cloud123.app.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cloud123.app.ui.preview.markdownInline
+import com.cloud123.app.ui.theme.Control
 import com.cloud123.app.ui.theme.FontSize
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.cloud123.app.ui.theme.Space
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 internal enum class PublicDisclosureDocument(val title: String, val assetName: String) {
@@ -48,25 +52,61 @@ internal fun PublicDisclosureDialog(
     ) {
         Column(
             Modifier.fillMaxWidth().heightIn(max = 560.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(Space.sm),
         ) {
-            SelectionContainer(modifier = Modifier.weight(1f, fill = false)) {
-                Text(
-                    text = body,
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    fontSize = FontSize.footnote,
+            SelectionContainer(
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            ) {
+                if (document == PublicDisclosureDocument.PRIVACY) {
+                    PrivacyBody(body)
+                } else {
+                    Text(
+                        text = body,
+                        fontSize = FontSize.footnote,
+                        lineHeight = 20.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+            }
+            HorizontalDivider(thickness = Control.hairline, color = MiuixTheme.colorScheme.dividerLine)
+            ActionButton("知道了", onDismiss, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/** Preserve the bundled document's line order, including separate version and date lines. */
+@Composable
+private fun PrivacyBody(body: String) {
+    val lines = remember(body) { body.lines().filter { it.isNotBlank() } }
+    val colors = MiuixTheme.colorScheme
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+        lines.forEach { line ->
+            when {
+                line.startsWith("# ") || line.startsWith("## ") -> Text(
+                    text = line.substringAfter(' '),
+                    modifier = Modifier.padding(top = if (line.startsWith("## ")) Space.xs else 0.dp)
+                        .semantics { heading() },
+                    fontSize = FontSize.body,
+                    lineHeight = 24.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface,
+                )
+                line.startsWith("- ") -> Row(Modifier.fillMaxWidth()) {
+                    Text("•", modifier = Modifier.width(Space.md), color = colors.primary, lineHeight = 20.sp)
+                    Text(
+                        text = markdownInline(line.removePrefix("- ")),
+                        fontSize = FontSize.sub,
+                        lineHeight = 20.sp,
+                        color = colors.onSurface,
+                    )
+                }
+                else -> Text(
+                    text = markdownInline(line),
+                    fontSize = FontSize.sub,
                     lineHeight = 20.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    color = if (line.startsWith("**")) colors.onSurfaceVariantSummary else colors.onSurface,
                 )
             }
-            Spacer(Modifier.height(2.dp))
-            TextButton(
-                text = "知道了",
-                onClick = onDismiss,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            )
         }
     }
 }

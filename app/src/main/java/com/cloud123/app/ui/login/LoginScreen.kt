@@ -1,39 +1,27 @@
 package com.cloud123.app.ui.login
 
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.ui.graphics.lerp
-import top.yukonga.miuix.kmp.basic.TextFieldDefaults
-import com.cloud123.app.ui.theme.MiuixSymbols
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,8 +34,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -63,14 +52,26 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.cloud123.app.AppGraph
 import com.cloud123.app.R
-import com.cloud123.app.ui.theme.Control
-import com.cloud123.app.ui.theme.FontSize
-import com.cloud123.app.ui.theme.Radius
-import com.cloud123.app.ui.theme.Space
-import com.cloud123.app.ui.components.SafetyVerifyConfig
-import com.cloud123.app.ui.components.SafetyVerifySheet
+import com.cloud123.app.ui.components.ActionButton
+import com.cloud123.app.ui.components.ActionStyle
+import com.cloud123.app.ui.components.FormError
 import com.cloud123.app.ui.components.PublicDisclosureDialog
 import com.cloud123.app.ui.components.PublicDisclosureDocument
+import com.cloud123.app.ui.components.SafetyVerifyConfig
+import com.cloud123.app.ui.components.SafetyVerifySheet
+import com.cloud123.app.ui.theme.Control
+import com.cloud123.app.ui.theme.FontSize
+import com.cloud123.app.ui.theme.MiuixSymbols
+import com.cloud123.app.ui.theme.Radius
+import com.cloud123.app.ui.theme.Space
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.TextFieldDefaults
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 登录页：品牌区 + 填充式表单，布局与鸿蒙端 auth/LoginView 对齐。 */
 @Composable
@@ -80,7 +81,7 @@ fun LoginScreen() {
     )
     var passport by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var showPrivacy by remember { mutableStateOf(false) }
+    var showPrivacy by rememberSaveable { mutableStateOf(false) }
     val passwordFocus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val enabled = passport.isNotBlank() && password.isNotEmpty() && !vm.busy
@@ -130,22 +131,23 @@ private fun LoginField(
     imeAction: ImeAction,
     onValueChange: (String) -> Unit,
     onImeAction: () -> Unit,
-    isPassword: Boolean = false,
+    keyboardType: KeyboardType,
     focusRequester: FocusRequester? = null,
 ) {
     var revealed by remember { mutableStateOf(false) }
-    var phoneKeyboard by rememberSaveable { mutableStateOf('@' !in value) }
+    val isPassword = keyboardType == KeyboardType.Password
     TextField(
         value = value,
         onValueChange = onValueChange,
         label = placeholder,
+        useLabelAsPlaceholder = true,
         modifier = Modifier.fillMaxWidth().then(
             if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier,
         ),
         colors = TextFieldDefaults.textFieldColors(labelColor = MiuixTheme.colorScheme.onSurfaceVariantSummary),
         leadingIcon = {
             Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) {
-                Icon(icon, null, modifier = Modifier.size(22.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                Icon(icon, null, modifier = Modifier.size(Control.iconMd), tint = MiuixTheme.colorScheme.onSurfaceVariantSummary)
             }
         },
         trailingIcon = if (isPassword) {
@@ -153,31 +155,17 @@ private fun LoginField(
                 IconButton(onClick = { revealed = !revealed }, modifier = Modifier.size(48.dp)) {
                     Icon(
                         imageVector = if (revealed) MiuixSymbols.hide else MiuixSymbols.show,
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.size(Control.iconMd),
+                        tint = if (revealed) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         contentDescription = if (revealed) "隐藏密码" else "显示密码",
                     )
                 }
             }
-        } else {
-            {
-                TextButton(
-                    text = if (phoneKeyboard) "用邮箱" else "用手机",
-                    onClick = { phoneKeyboard = !phoneKeyboard },
-                    colors = ButtonDefaults.textButtonColors(color = Color.Transparent, textColor = MiuixTheme.colorScheme.primary),
-                    insideMargin = PaddingValues(horizontal = Space.sm, vertical = Space.xs),
-                    minWidth = 0.dp,
-                    minHeight = Control.touch,
-                )
-            }
-        },
+        } else null,
         singleLine = true,
         visualTransformation = if (isPassword && !revealed) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(
-            keyboardType = when {
-                isPassword -> KeyboardType.Password
-                phoneKeyboard -> KeyboardType.Phone
-                else -> KeyboardType.Email
-            },
+            keyboardType = keyboardType,
             imeAction = imeAction,
         ),
         keyboardActions = KeyboardActions(onNext = { onImeAction() }, onDone = { onImeAction() }),
@@ -198,30 +186,38 @@ internal fun LoginContent(
     onOpenPrivacy: () -> Unit = {},
 ) {
     val colors = MiuixTheme.colorScheme
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val accountFocus = remember { FocusRequester() }
+    var emailMode by rememberSaveable { mutableStateOf('@' in passport) }
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(listOf(lerp(colors.surface, colors.primary, 0.09f), colors.surface, colors.surface)))
+            .background(
+                Brush.verticalGradient(listOf(lerp(colors.surface, colors.primary, 0.09f), colors.surface, colors.surface)),
+            )
             .safeDrawingPadding().imePadding(),
         contentAlignment = Alignment.Center,
     ) {
         val compact = maxHeight < 600.dp
+        val narrow = maxWidth <= 360.dp
+        val inset = if (narrow || compact) Space.sm else Space.md
         Column(
             modifier = Modifier.widthIn(max = 448.dp).fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(horizontal = if (maxWidth < 360.dp) Space.md else Space.xl, vertical = Space.lg),
+                .padding(horizontal = if (narrow) Space.md else Space.xl, vertical = Space.md),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.weight(1f))
             Box(Modifier.size(if (compact) 56.dp else Control.avatarSize)) {
                 Image(
                     painter = painterResource(R.drawable.ic_brand),
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(Radius.lg)),
+                    contentDescription = "123云盘",
+                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(if (compact) Radius.md else Radius.lg)),
                 )
             }
             Spacer(Modifier.height(if (compact) Space.xs else Space.md))
             Text(
                 text = "123云盘",
-                fontSize = FontSize.display,
+                fontSize = FontSize.metric,
                 lineHeight = 32.sp,
                 fontWeight = FontWeight.Bold,
                 color = colors.onSurface,
@@ -230,15 +226,31 @@ internal fun LoginContent(
             Text(
                 text = "第三方独立客户端 · 与官方无关联",
                 fontSize = FontSize.caption,
+                lineHeight = 16.sp,
+                textAlign = TextAlign.Center,
                 color = colors.onSurfaceVariantSummary,
             )
-            Spacer(Modifier.height(if (compact) Space.xl else Space.xxxl))
-            Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(Space.md)) {
+            Spacer(Modifier.height(if (compact) Space.md else Space.xl))
+            Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(inset)) {
                 Column(verticalArrangement = Arrangement.spacedBy(if (compact) Space.sm else Space.md)) {
+                    // Keep the same editable field and its contents when changing the keyboard.
+                    TabRowWithContour(
+                        tabs = listOf("手机号", "邮箱"),
+                        selectedTabIndex = if (emailMode) 1 else 0,
+                        modifier = Modifier.fillMaxWidth(),
+                        maxWidth = 448.dp,
+                        onTabSelected = { index ->
+                            emailMode = index == 1
+                            accountFocus.requestFocus()
+                            keyboard?.show()
+                        },
+                    )
                     LoginField(
-                        icon = MiuixSymbols.profileOutline,
+                        icon = if (emailMode) MiuixSymbols.profileOutline else MiuixSymbols.phone,
                         value = passport,
-                        placeholder = "手机号或邮箱",
+                        placeholder = if (emailMode) "邮箱地址" else "手机号",
+                        keyboardType = if (emailMode) KeyboardType.Email else KeyboardType.Phone,
+                        focusRequester = accountFocus,
                         imeAction = ImeAction.Next,
                         onValueChange = onPassportChange,
                         onImeAction = { passwordFocus.requestFocus() },
@@ -247,70 +259,40 @@ internal fun LoginContent(
                         icon = MiuixSymbols.lock,
                         value = password,
                         placeholder = "密码",
-                        isPassword = true,
+                        keyboardType = KeyboardType.Password,
                         imeAction = ImeAction.Done,
                         focusRequester = passwordFocus,
                         onValueChange = onPasswordChange,
                         onImeAction = submit,
                     )
 
-                    if (errorText.isNotEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(MiuixTheme.colorScheme.error.copy(alpha = 0.12f), RoundedCornerShape(Radius.sm))
-                                .padding(horizontal = Space.sm, vertical = Space.xs + 2.dp),
-                        ) {
-                            Text(
-                                text = errorText,
-                                fontSize = FontSize.sub,
-                                color = MiuixTheme.colorScheme.error,
-                            )
-                        }
-                    }
+                    if (errorText.isNotEmpty()) FormError(errorText)
 
-                    TextButton(
+                    ActionButton(
                         text = if (busy) "登录中…" else "登录",
-                        modifier = Modifier.fillMaxWidth().height(Control.loginControlHeight),
                         onClick = submit,
                         enabled = enabled,
-                        colors = ButtonDefaults.textButtonColors(
-                            color = colors.primary,
-                            textColor = colors.onPrimary,
-                            disabledColor = lerp(colors.background, colors.primary, 0.14f),
-                            disabledTextColor = colors.onSurfaceVariantSummary,
-                        ),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
-            Spacer(Modifier.height(Space.lg))
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "隐私说明",
-                        fontSize = FontSize.caption,
-                        color = colors.onSurfaceVariantSummary,
-                    )
-                    TextButton(
-                        text = "查看全文",
-                        onClick = onOpenPrivacy,
-                        colors = ButtonDefaults.textButtonColors(
-                            color = Color.Transparent,
-                            textColor = colors.primary,
-                            disabledColor = Color.Transparent,
-                        ),
-                        insideMargin = PaddingValues(horizontal = Space.xs, vertical = Space.xxs),
-                        minWidth = 0.dp,
-                    )
-                }
-                Text(
-                    text = "登录密码用于向云盘服务认证，不保存到本机。登录令牌会保存在应用私有存储。",
-                    fontSize = FontSize.caption,
-                    lineHeight = 18.sp,
-                    color = colors.onSurfaceVariantSummary,
-                    textAlign = TextAlign.Center,
-                )
-            }
+            Spacer(Modifier.height(if (compact) Space.xs else Space.sm))
+            ActionButton(
+                text = "查看隐私说明",
+                onClick = {
+                    focus.clearFocus()
+                    keyboard?.hide()
+                    onOpenPrivacy()
+                },
+                style = ActionStyle.Text,
+            )
+            Text(
+                text = "密码仅用于云盘登录验证，不保存到本机。\n登录令牌保存在应用私有存储中。",
+                fontSize = FontSize.caption,
+                lineHeight = 18.sp,
+                color = colors.onSurfaceVariantSummary,
+                textAlign = TextAlign.Center,
+            )
             Spacer(Modifier.weight(1.5f))
         }
     }

@@ -14,10 +14,13 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.cloud123.app.ui.components.noticeViewport
+import com.cloud123.app.ui.components.NoticeAction
+import com.cloud123.app.ui.components.CollectionNotice
 import com.cloud123.app.ui.components.PageIconButton
 import com.cloud123.app.ui.components.PageScaffold
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,10 +34,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -46,14 +47,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.cloud123.app.core.formatSize
 import com.cloud123.app.data.FavoriteEntry
 import com.cloud123.app.data.LocalLibraryStore
@@ -153,38 +150,6 @@ private fun CreateTagDialog(onDismiss: () -> Unit, onCreated: () -> Unit) {
 }
 
 @Composable
-private fun LibraryEmpty(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    subtitle: String,
-) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(horizontal = 32.dp).padding(bottom = 56.dp),
-        ) {
-            Box(
-                Modifier.size(84.dp).shadow(3.dp, CircleShape).background(MiuixTheme.colorScheme.surface, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(icon, null, modifier = Modifier.size(32.dp), tint = MiuixTheme.colorScheme.onSurface)
-            }
-            Spacer(Modifier.height(Space.lg))
-            Text(title, fontSize = FontSize.title, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
-            Spacer(Modifier.height(Space.sm))
-            Text(
-                subtitle,
-                fontSize = FontSize.sub,
-                lineHeight = 23.sp,
-                textAlign = TextAlign.Center,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.widthIn(max = 310.dp),
-            )
-        }
-    }
-}
-
-@Composable
 internal fun TagsContent(
     tags: List<TagRecord>,
     tagged: List<TaggedFile>,
@@ -198,13 +163,20 @@ internal fun TagsContent(
         onBack = onClose,
         actions = {
             PageIconButton(onClick = onCreate) {
-                            Icon(MiuixSymbols.add, "新建标签", Modifier.size(23.dp))
-                        }
+                Icon(MiuixSymbols.add, "新建标签", Modifier.size(23.dp))
+            }
         },
     ) {
 
         if (tags.isEmpty()) {
-            LibraryEmpty(MiuixSymbols.tags, "还没有标签", "在文件详情页或多选栏给文件打标签后，可以在这里查看关联文件、改名、换色和删除标签。右上角可新建标签。")
+            CollectionNotice(
+                icon = MiuixSymbols.tags,
+                title = "还没有标签",
+                description = "在文件详情页或多选栏添加标签，方便按标签查找文件",
+                modifier = Modifier.navigationBarsPadding().noticeViewport(),
+            ) {
+                NoticeAction("新建标签", onCreate)
+            }
         } else {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 80.dp)) {
                 item {

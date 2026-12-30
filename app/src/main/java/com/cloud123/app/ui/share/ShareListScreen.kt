@@ -1,6 +1,10 @@
 package com.cloud123.app.ui.share
 
 import com.cloud123.app.ui.userMessage
+import com.cloud123.app.ui.components.noticeViewport
+import com.cloud123.app.ui.components.NoticeAction
+import com.cloud123.app.ui.components.CollectionNotice
+import com.cloud123.app.ui.components.CollectionError
 import com.cloud123.app.ui.components.copyPlainText
 
 import androidx.compose.runtime.rememberCoroutineScope
@@ -653,7 +657,7 @@ internal fun androidx.compose.foundation.layout.BoxScope.ShareListContent(
                         size = 18.dp,
                     )
                 } else {
-                    Icon(MiuixSymbols.tasks, contentDescription = "导出全部链接", modifier = Modifier.size(21.dp), tint = MiuixTheme.colorScheme.onSurface)
+                    Icon(MiuixSymbols.download, contentDescription = "导出全部链接", modifier = Modifier.size(Control.iconLg), tint = MiuixTheme.colorScheme.onSurface)
                 }
             }
         },
@@ -681,49 +685,28 @@ internal fun androidx.compose.foundation.layout.BoxScope.ShareListContent(
                 )
             }
 
-            state.error.isNotEmpty() && state.records.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("分享列表加载失败", fontSize = FontSize.callout, color = MiuixTheme.colorScheme.onSurface)
-                    Spacer(Modifier.height(Space.xxs))
-                    Text(state.error, fontSize = FontSize.caption, color = MiuixTheme.colorScheme.error)
-                    Spacer(Modifier.height(Space.sm))
-                    TextButton(
-                        text = "重新加载",
-                        onClick = onLoad,
-                        colors = ButtonDefaults.textButtonColors(color = Color.Transparent, textColor = MiuixTheme.colorScheme.primary),
-                        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        minWidth = 0.dp,
-                    )
-                }
+            state.error.isNotEmpty() && state.records.isEmpty() -> CollectionError(
+                title = "分享列表加载失败",
+                message = state.error,
+                modifier = Modifier.navigationBarsPadding().noticeViewport(),
+                onRetry = onLoad,
+            )
+
+            state.records.isEmpty() && state.keyword.isNotBlank() -> CollectionNotice(
+                icon = MiuixSymbols.search,
+                title = "没有找到匹配的分享",
+                description = "换个分享名称试试",
+                modifier = Modifier.navigationBarsPadding().noticeViewport(),
+            ) {
+                NoticeAction("清空搜索", onClearKeyword)
             }
 
-            state.records.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(MiuixSymbols.link, null, modifier = Modifier.size(52.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
-                    Spacer(Modifier.height(Space.sm))
-                    Text(
-                        text = if (state.keyword.isNotBlank()) "没有找到匹配的分享" else "还没有创建分享",
-                        fontSize = FontSize.callout,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                    Spacer(Modifier.height(Space.xxs))
-                    Text(
-                        text = if (state.keyword.isNotBlank()) "换个分享名称试试" else "在文件详情页选择「分享」即可创建分享链接",
-                        fontSize = FontSize.caption,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantActions,
-                    )
-                    if (state.keyword.isNotBlank()) {
-                        Spacer(Modifier.height(Space.sm))
-                        TextButton(
-                            text = "清空搜索",
-                            onClick = onClearKeyword,
-                            colors = ButtonDefaults.textButtonColors(color = Color.Transparent, textColor = MiuixTheme.colorScheme.primary),
-                            insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                            minWidth = 0.dp,
-                        )
-                    }
-                }
-            }
+            state.records.isEmpty() -> CollectionNotice(
+                icon = MiuixSymbols.link,
+                title = "还没有创建分享",
+                description = "在文件详情页选择「分享」即可创建链接",
+                modifier = Modifier.navigationBarsPadding().noticeViewport(),
+            )
 
             else -> LazyColumn(
                 state = listState,

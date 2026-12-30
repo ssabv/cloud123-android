@@ -2,6 +2,10 @@ package com.cloud123.app.ui.player
 
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.collectAsState
+import com.cloud123.app.ui.components.ActionStyle
+import com.cloud123.app.ui.components.ActionButton
+import com.cloud123.app.ui.components.noticeViewport
+import com.cloud123.app.ui.components.CollectionNotice
 import com.cloud123.app.ui.components.copyPlainText
 
 import kotlinx.coroutines.launch
@@ -13,7 +17,6 @@ import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
@@ -26,6 +29,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -359,27 +363,18 @@ internal fun HistoryContent(
             onBack = onClose,
         ) {
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Space.md, vertical = Space.sm),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    if (records.isNotEmpty()) "${records.size} 个未看完" else "播放记录",
-                    fontSize = FontSize.sub,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.weight(1f),
-                )
-                if (records.isNotEmpty()) {
-                    TextButton(
-                        text = "清空",
-                        onClick = onClear,
-                        modifier = Modifier.height(Control.touch),
-                        insideMargin = PaddingValues(horizontal = Space.md),
-                        minWidth = 0.dp,
-                        minHeight = Control.touch,
+            if (records.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "${records.size} 个未看完",
+                        fontSize = FontSize.sub,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.weight(1f),
                     )
+                    ActionButton("清空", onClear, style = ActionStyle.Text)
                 }
             }
 
@@ -396,18 +391,17 @@ internal fun HistoryContent(
             }
 
             if (records.isEmpty()) {
-                Column(
-                    Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Icon(MiuixSymbols.movie, null, modifier = Modifier.size(40.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
-                    Spacer(Modifier.height(Space.sm))
-                    Text("还没有未看完的视频", color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = FontSize.body)
+                if (storageError.isBlank()) {
+                    CollectionNotice(
+                        icon = MiuixSymbols.movie,
+                        title = "暂无待续播的视频",
+                        description = "未看完的视频会显示在这里，方便下次继续播放",
+                        modifier = Modifier.navigationBarsPadding().noticeViewport(),
+                    )
                 }
             } else {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().navigationBarsPadding(),
                     contentPadding = PaddingValues(start = Space.md, end = Space.md, top = Space.xxs, bottom = Space.xl),
                     verticalArrangement = Arrangement.spacedBy(Space.sm),
                 ) {

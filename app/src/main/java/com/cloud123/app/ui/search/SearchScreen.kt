@@ -1,6 +1,8 @@
 package com.cloud123.app.ui.search
 
 import com.cloud123.app.ui.userMessage
+import com.cloud123.app.ui.components.ActionStyle
+import com.cloud123.app.ui.components.ActionButton
 import com.cloud123.app.ui.components.copyPlainText
 
 import androidx.compose.foundation.lazy.LazyListState
@@ -16,7 +18,6 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.ui.graphics.Color
 import com.cloud123.app.ui.components.CloudSearch
@@ -29,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -61,6 +63,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -76,8 +79,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.viewmodel.initializer
@@ -91,6 +94,11 @@ import com.cloud123.app.data.isDefinitiveShareLinkFailure
 import com.cloud123.app.model.FileTypeFilter
 import com.cloud123.app.model.PanFile
 import com.cloud123.app.model.rootCrumb
+import com.cloud123.app.ui.components.ActiveFileType
+import com.cloud123.app.ui.components.CollectionError
+import com.cloud123.app.ui.components.CollectionNotice
+import com.cloud123.app.ui.components.FileListPlaceholder
+import com.cloud123.app.ui.components.noticeViewport
 import com.cloud123.app.ui.components.FileListRow
 import com.cloud123.app.ui.community.CommunityScreen
 import com.cloud123.app.ui.files.BatchDeleteSheet
@@ -735,6 +743,11 @@ fun SearchScreen(
     }
 }
 
+internal fun searchTypeColumns(available: Dp, labelWidth: Dp): Int {
+    val cellWidth = maxOf(Control.touch, labelWidth + Space.xs)
+    return ((available + Space.xxs) / (cellWidth + Space.xxs)).toInt().coerceIn(1, 5)
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SearchHistory(
@@ -753,33 +766,24 @@ private fun SearchHistory(
     Column(
         Modifier
             .fillMaxSize()
+            .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(start = Space.md, end = Space.md, top = 28.dp, bottom = Space.md),
+            .padding(Space.md),
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "搜索历史",
-                fontSize = FontSize.sub,
-                fontWeight = FontWeight.Medium,
-                color = MiuixTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            if (history.isNotEmpty()) {
-                TextButton(
-                    text = "清空",
-                    onClick = onClearHistory,
-                    colors = ButtonDefaults.textButtonColors(
-                        color = Color.Transparent,
-                        textColor = MiuixTheme.colorScheme.primary,
-                        disabledColor = Color.Transparent,
-                    ),
-                    insideMargin = PaddingValues(horizontal = Space.xs, vertical = Space.xxs),
-                    minWidth = 0.dp,
-                    minHeight = Control.touch,
+        val showHistory = history.isNotEmpty() || historyError.isNotBlank()
+        if (showHistory) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "搜索历史",
+                    fontSize = FontSize.sub,
+                    fontWeight = FontWeight.Medium,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
                 )
+                if (history.isNotEmpty()) ActionButton("清空", onClearHistory, style = ActionStyle.Text)
             }
+            Spacer(Modifier.height(Space.xs))
         }
-        Spacer(Modifier.height(Space.sm))
         if (historyError.isNotBlank()) {
             Column(Modifier.fillMaxWidth().background(MiuixTheme.colorScheme.surface).padding(Space.sm)) {
                 Text(historyError, fontSize = FontSize.caption, color = MiuixTheme.colorScheme.error)
@@ -795,9 +799,7 @@ private fun SearchHistory(
             }
             Spacer(Modifier.height(Space.sm))
         }
-        if (history.isEmpty()) {
-            Text("暂无搜索记录", fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantActions)
-        } else {
+        if (history.isNotEmpty()) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(Space.xs),
                 verticalArrangement = Arrangement.spacedBy(Space.xs),
@@ -815,14 +817,13 @@ private fun SearchHistory(
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier,
                         )
                     }
                 }
             }
         }
         if (tags.isNotEmpty()) {
-            Spacer(Modifier.height(28.dp))
+            if (showHistory) Spacer(Modifier.height(Space.xl))
             Text(
                 text = "标签",
                 fontSize = FontSize.sub,
@@ -854,6 +855,7 @@ private fun SearchHistory(
                         Spacer(Modifier.width(Space.xxs))
                         Text(
                             text = tag.name,
+                            overflow = TextOverflow.Ellipsis,
                             fontSize = FontSize.body,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             maxLines = 1,
@@ -862,49 +864,56 @@ private fun SearchHistory(
                 }
             }
         }
-        Spacer(Modifier.height(28.dp))
-        // 搜索指定内容：按文件类型直接搜（等同筛选，不填关键词也生效），五列三行。
+        if (showHistory || tags.isNotEmpty()) Spacer(Modifier.height(Space.xl))
+        // 类型名最长三个字。按系统字号预留宽度，常规屏幕保持五列。
         Text(
-            text = "搜索指定内容",
+            text = "按类型搜索",
             fontSize = FontSize.sub,
             fontWeight = FontWeight.Medium,
             color = MiuixTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.height(Space.sm))
-        SEARCH_TYPES.chunked(5).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xxs)) {
-                row.forEach { type ->
-                    val selected = selectedType == type.filter
-                    val color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface
-                    Button(
-                        onClick = { onType(if (selected) null else type.filter) },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(color = Color.Transparent, disabledColor = Color.Transparent),
-                        insideMargin = PaddingValues(vertical = 14.dp),
-                        minWidth = 0.dp,
-                        minHeight = Control.touch,
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            Icon(
-                                imageVector = type.icon,
-                                contentDescription = null,
-                                modifier = Modifier.size(28.dp),
-                                tint = color,
-                            )
-                            Spacer(Modifier.height(Space.xs))
-                            Text(
-                                text = type.label,
-                                fontSize = FontSize.footnote,
-                                color = color,
-                                maxLines = 1,
-                            )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val labelWidth = with(LocalDensity.current) { (FontSize.sub * 3).toDp() }
+            val columns = searchTypeColumns(maxWidth, labelWidth)
+            Column {
+                SEARCH_TYPES.chunked(columns).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xxs)) {
+                        row.forEach { type ->
+                            val selected = selectedType == type.filter
+                            val color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface
+                            Button(
+                                onClick = { onType(if (selected) null else type.filter) },
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(color = Color.Transparent, disabledColor = Color.Transparent),
+                                insideMargin = PaddingValues(vertical = Space.sm),
+                                minWidth = 0.dp,
+                                minHeight = Control.touch,
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = type.icon,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(Control.iconLg),
+                                        tint = color,
+                                    )
+                                    Spacer(Modifier.height(Space.xs))
+                                    Text(
+                                        text = type.label,
+                                        fontSize = FontSize.sub,
+                                        color = color,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
-                repeat(5 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
 
@@ -934,6 +943,23 @@ private val SEARCH_TYPES = listOf(
     SearchTypeEntry("种子", MiuixSymbols.download, FileTypeFilter.TORRENT),
     SearchTypeEntry("其他", MiuixSymbols.file, FileTypeFilter.OTHER),
 )
+
+@Composable
+private fun SearchShortcut(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+    val colors = MiuixTheme.colorScheme
+    Button(
+        modifier = modifier,
+        onClick = onClick,
+        colors = ButtonDefaults.buttonColors(color = colors.secondaryContainer),
+        insideMargin = PaddingValues(horizontal = Space.xs, vertical = Space.xs),
+        minWidth = 0.dp,
+        minHeight = Control.touch,
+    ) {
+        Icon(icon, null, Modifier.size(Control.iconSm), tint = colors.primary)
+        Spacer(Modifier.width(Space.xxs))
+        Text(label, fontSize = FontSize.sub, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
 
 @Composable
 internal fun SearchContent(
@@ -990,28 +1016,36 @@ internal fun SearchContent(
             )
         }
 
-        TextButton(
-            text = if (state.query.isBlank()) "在臻影搜索影片" else "去臻影搜「${state.query.take(25)}」",
-            onClick = {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.xxs),
+            horizontalArrangement = Arrangement.spacedBy(Space.xs),
+        ) {
+            val keyword = state.query.trim()
+            val preview = keyword.take(25)
+            SearchShortcut(
+                MiuixSymbols.video,
+                if (keyword.isEmpty()) "臻影搜影片" else "臻影搜「$preview」",
+                Modifier.weight(1f),
+            ) {
                 onHideKeyboard()
-                onZy(state.query.trim())
-            },
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.textButtonColors(color = Color.Transparent, textColor = MiuixTheme.colorScheme.primary),
-            insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-            minWidth = 0.dp,
-        )
-        TextButton(
-            text = if (state.query.isBlank()) "在社区搜索帖子" else "去社区搜「${state.query.take(25)}」",
-            onClick = {
+                onZy(keyword)
+            }
+            SearchShortcut(
+                MiuixSymbols.community,
+                if (keyword.isEmpty()) "社区搜帖子" else "社区搜「$preview」",
+                Modifier.weight(1f),
+            ) {
                 onHideKeyboard()
-                onCommunity(state.query.trim())
-            },
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.textButtonColors(color = Color.Transparent, textColor = MiuixTheme.colorScheme.primary),
-            insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-            minWidth = 0.dp,
-        )
+                onCommunity(keyword)
+            }
+        }
+        if (selectedIds.isEmpty() && !state.query.trimStart().startsWith("#")) {
+            state.fileTypeFilter?.let { filter ->
+                ActiveFileType(filter, Modifier.padding(start = Space.md, top = Space.xxs)) {
+                    onSetFileTypeFilter(null)
+                }
+            }
+        }
         if (state.query.isBlank() && state.fileTypeFilter == null) {
             SearchHistory(
                 selectedType = state.fileTypeFilter,
@@ -1035,58 +1069,32 @@ internal fun SearchContent(
             )
         } else {
             when {
-                state.loading && state.results.isEmpty() -> Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) { CircularProgressIndicator(
-                    strokeWidth = 2.5.dp,
-                    colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = MiuixTheme.colorScheme.primary),
-                ) }
+                state.loading && state.results.isEmpty() -> FileListPlaceholder(Modifier.navigationBarsPadding(), "正在搜索文件")
 
-                state.error.isNotEmpty() && state.results.isEmpty() -> Box(
-                    modifier = Modifier.fillMaxSize(),
+                state.error.isNotEmpty() && state.results.isEmpty() -> CollectionError(
+                    title = "搜索失败",
+                    message = state.error,
+                    modifier = Modifier.navigationBarsPadding().noticeViewport(),
+                    onRetry = onSearch,
+                )
+
+                state.results.isEmpty() && state.searched -> CollectionNotice(
+                    icon = MiuixSymbols.search,
+                    title = "没有找到相关文件",
+                    description = state.tagHint.ifBlank {
+                        if (state.fileTypeFilter != null) "试试清除类型筛选" else "试试更短的关键词或检查文件名"
+                    },
+                    modifier = Modifier.navigationBarsPadding().noticeViewport(),
+                )
+
+                state.results.isEmpty() && state.query.isBlank() && state.fileTypeFilter != null -> Box(
+                    modifier = Modifier.fillMaxSize().navigationBarsPadding(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(state.error, color = MiuixTheme.colorScheme.error, fontSize = FontSize.sub)
-                        Spacer(Modifier.height(Space.sm))
-                        TextButton(
-                            text = "重试",
-                            onClick = { onSearch() },
-                            colors = ButtonDefaults.textButtonColors(
-                                color = Color.Transparent,
-                                textColor = MiuixTheme.colorScheme.primary,
-                                disabledColor = Color.Transparent,
-                            ),
-                            modifier = Modifier.height(Control.touch),
-                            insideMargin = PaddingValues(horizontal = 12.dp, vertical = Space.xs),
-                            minWidth = 0.dp,
-                            minHeight = Control.touch,
-                        )
-                    }
+                    TextButton(text = "查看全部${state.fileTypeFilter.label}", onClick = onSearch)
                 }
 
-                state.results.isEmpty() && state.searched && !state.loading -> Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        state.tagHint.ifBlank { "没有找到相关文件" },
-                        fontSize = FontSize.sub,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
-
-                state.results.isEmpty() && !state.searched && !state.loading -> Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        "输入关键词开始搜索",
-                        fontSize = FontSize.sub,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
+                state.results.isEmpty() -> FileListPlaceholder(Modifier.navigationBarsPadding(), "正在搜索文件")
 
                 else -> LazyColumn(
                     state = listState,
@@ -1095,7 +1103,7 @@ internal fun SearchContent(
                 ) {
                     item {
                         Text(
-                            text = "找到 ${state.results.size} 项",
+                            text = if (state.hasMore) "已加载 ${state.results.size} 项" else "找到 ${state.results.size} 项",
                             fontSize = FontSize.caption,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.padding(horizontal = Space.md, vertical = Space.xs),

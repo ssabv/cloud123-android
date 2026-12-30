@@ -112,7 +112,8 @@ private fun InfoRow(text: String) {
     Text(
         text,
         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        fontSize = FontSize.micro,
+        fontSize = FontSize.footnote,
+        lineHeight = 20.sp,
         modifier = Modifier.padding(horizontal = Space.md, vertical = Space.sm),
     )
 }
@@ -181,6 +182,9 @@ internal fun PlaybackSettingsContent(
                 ) { key ->
                     progressTimeRemaining.change(key == "remaining")
                 }
+                ChoiceRow("默认播放速度", PlayerSettings.SPEEDS.map { "${formatSpeedValue(it)}x" to it.toString() }, defaultSpeed.value.toString()) {
+                    defaultSpeed.change(it.toFloat())
+                }
             }
 
             PreferenceGroup("播放缓存") {
@@ -188,18 +192,12 @@ internal fun PlaybackSettingsContent(
                     cacheLevel.change(PlayerCacheLevel.entries.first { item -> item.key == it })
                 }
                 SwitchPreference(
-                    title = "精准定位精度",
+                    title = "精确定位播放进度",
                     checked = preciseSeek.value,
                     onCheckedChange = {
                         preciseSeek.change(it)
                     },
                 )
-            }
-
-            PreferenceGroup("默认播放速度") {
-                ChoiceRow("播放速度", PlayerSettings.SPEEDS.map { "${formatSpeedValue(it)}x" to it.toString() }, defaultSpeed.value.toString()) {
-                    defaultSpeed.change(it.toFloat())
-                }
             }
 
             PreferenceGroup("音频与字幕") {
@@ -211,7 +209,7 @@ internal fun PlaybackSettingsContent(
                 }
             }
 
-            PreferenceGroup("预加载下一集") {
+            PreferenceGroup("连续播放") {
                 ChoiceRow("预加载下一集", PlayerSettings.PRELOAD_PERCENTS.map { if (it == 0) "关闭" to "0" else "${it}%" to it.toString() }, preloadNextPercent.value.toString()) {
                     preloadNextPercent.change(it.toInt())
                 }
