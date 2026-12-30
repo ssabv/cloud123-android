@@ -16,6 +16,7 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.cloud123.app.ui.components.PageScaffold
+import com.cloud123.app.ui.components.FormError
 import com.cloud123.app.ui.components.TextAreaField
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -81,17 +82,30 @@ fun NoteEditorScreen(
 ) {
     NoteEditorContent(file, initial, onSave = { text ->
         LocalLibraryStore.setNote(file.id, text)
-        if (LocalLibraryStore.storageError.isBlank()) onClose()
-    })
+        if (LocalLibraryStore.storageError.isBlank()) {
+            onClose()
+            null
+        } else {
+            LocalLibraryStore.storageError
+        }
+    }, onDiscard = onClose)
 }
 
 @Composable
-internal fun NoteEditorContent(file: PanFile, initial: String, onSave: (String) -> Unit) {
+internal fun NoteEditorContent(
+    file: PanFile,
+    initial: String,
+    onSave: (String) -> String?,
+    onDiscard: () -> Unit,
+) {
     var value by remember(file.id) { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
     var preview by remember(file.id) { mutableStateOf(false) }
+    var saveError by remember(file.id) { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
 
-    fun save() { onSave(value.text) }
+    fun save() {
+        saveError = onSave(value.text).orEmpty()
+    }
 
     fun wrap(prefix: String, suffix: String = prefix, placeholder: String = "文字") {
         val start = value.selection.min.coerceIn(0, value.text.length)
@@ -143,6 +157,32 @@ internal fun NoteEditorContent(file: PanFile, initial: String, onSave: (String) 
             Spacer(Modifier.height(Space.xs))
             SegmentedEditorTabs(preview = preview, onChange = { preview = it })
             Spacer(Modifier.height(Space.sm))
+            if (saveError.isNotBlank()) {
+                FormError(saveError)
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = Space.md),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(
+                        text = "放弃修改",
+                        onClick = onDiscard,
+                        colors = ButtonDefaults.textButtonColors(
+                            color = Color.Transparent,
+                            textColor = MiuixTheme.colorScheme.error,
+                        ),
+                        insideMargin = PaddingValues(horizontal = Space.sm, vertical = Space.xs),
+                        minWidth = 0.dp,
+                    )
+                    TextButton(
+                        text = "重试保存",
+                        onClick = { save() },
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        insideMargin = PaddingValues(horizontal = Space.sm, vertical = Space.xs),
+                        minWidth = 0.dp,
+                    )
+                }
+                Spacer(Modifier.height(Space.xs))
+            }
             if (preview) {
                 NoteMarkdownContent(
                     text = value.text,

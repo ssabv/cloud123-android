@@ -151,6 +151,11 @@ internal data class ContinueItem(val item: LibraryItem, val record: PlaybackReco
 /** 播放器会移除主页组合，标签和索引随当前账号的 ViewModelStore 保留。 */
 internal class MediaLibraryTabs : ViewModel() {
     val filter = mutableStateOf("all")
+    val query = mutableStateOf("")
+    val searchMode = mutableStateOf(false)
+    val detail = mutableStateOf<LibraryItem?>(null)
+    val ratingFirst = mutableStateOf(false)
+    val ratingAscending = mutableStateOf(false)
     val guangying = lazy { GuangyingState(viewModelScope) }
 }
 
@@ -191,15 +196,15 @@ internal fun MediaLibraryScreen(
     val progress = if (scanState.total > 0) {
         MediaLibraryScanner.Progress(scanState.done, scanState.total, scanState.current)
     } else null
-    var query by remember { mutableStateOf("") }
-    var searchMode by remember { mutableStateOf(false) }
     val tabs = viewModel<MediaLibraryTabs>()
     var filter by tabs.filter
+    var query by tabs.query
+    var searchMode by tabs.searchMode
     val guangying = filter == GUANGYING_FILTER
     val guangyingState by tabs.guangying
-    var ratingFirst by remember { mutableStateOf(false) }
-    var ratingAscending by remember { mutableStateOf(false) }
-    var detail by remember { mutableStateOf<LibraryItem?>(null) }
+    var ratingFirst by tabs.ratingFirst
+    var ratingAscending by tabs.ratingAscending
+    var detail by tabs.detail
     var settingsOpen by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     var scanError by remember { mutableStateOf("") }

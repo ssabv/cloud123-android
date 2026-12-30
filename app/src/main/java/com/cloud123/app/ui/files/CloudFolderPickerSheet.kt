@@ -76,6 +76,7 @@ internal fun CloudFolderPickerSheet(
 
     AppSheet(
         onDismiss = onDismiss,
+        scrollable = true,
         allowDismiss = !busy,
     ) {
         Text(title, fontSize = FontSize.titleCompact, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
