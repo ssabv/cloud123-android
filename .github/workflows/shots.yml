@@ -24,3 +24,4 @@ jobs:
           retention-days: 2
           path: |
             app/shots/
+            app/build/reports/tests/

@@ -133,3 +133,8 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-test-manifest:1.13.0")
     testImplementation("org.json:json:20240303")
 }
+
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+    testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+}
