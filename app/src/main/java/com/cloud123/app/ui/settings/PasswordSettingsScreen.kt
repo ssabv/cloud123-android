@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -247,7 +246,9 @@ internal fun PasswordSettingsContent(
         title = "设置密码",
         onBack = { if (!submitting) onClose() },
         scrollState = rememberScrollState(),
-        modifier = Modifier.navigationBarsPadding().imePadding(),
+        // PageScaffold already applies IME padding. Keep extra bottom space inside
+        // the scroll content so the submit action can clear the navigation area.
+        modifier = Modifier.navigationBarsPadding().padding(bottom = Space.xxl),
     ) {
 
         PreferenceGroup("验证账号") {

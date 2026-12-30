@@ -511,8 +511,18 @@ fun SharedLinkScreen(
         importTargetFolderId = "0"
     }
 
+    fun requestClose() {
+        if (saving || importing) {
+            toast = "操作正在进行，请等待完成"
+        } else {
+            onClose()
+        }
+    }
+
     BackHandler {
-        if (searchMode) {
+        if (saving || importing) {
+            requestClose()
+        } else if (searchMode) {
             exitSearch()
         } else if (crumbs.size > 1) {
             crumbs.removeAt(crumbs.lastIndex)
@@ -549,7 +559,7 @@ fun SharedLinkScreen(
             importBusy = importing,
             importProgress = importProgress,
             importResult = importResult,
-            onClose = onClose,
+            onClose = ::requestClose,
             onRefresh = {
                 ref?.let { current ->
                     when {

@@ -25,6 +25,7 @@ import android.os.Build
 import android.view.View
 import android.util.TypedValue
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -209,6 +210,7 @@ private fun PlayerRuntime(
     var quickMenu by remember { mutableStateOf(false) }
     var locked by remember { mutableStateOf(false) }
     var controlsVisible by remember(fileIdentity) { mutableStateOf(true) }
+    var touchExplorationEnabled by remember { mutableStateOf(false) }
     var hud by remember(fileIdentity) { mutableStateOf(HudState()) }
     var rippleZone by remember { mutableIntStateOf(0) }
     var rippleText by remember { mutableStateOf("") }
@@ -254,6 +256,26 @@ private fun PlayerRuntime(
     var lastStored by remember(fileIdentity) { mutableStateOf(record) }
     var resolutionLabel by remember { mutableStateOf("") }
     var mediaChips by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    val accessibilityManager = remember(context) {
+        context.getSystemService(AccessibilityManager::class.java)
+    }
+    DisposableEffect(accessibilityManager) {
+        val manager = accessibilityManager
+        if (manager == null) {
+            onDispose { }
+        } else {
+            val listener = AccessibilityManager.TouchExplorationStateChangeListener { enabled ->
+                touchExplorationEnabled = enabled
+            }
+            touchExplorationEnabled = manager.isTouchExplorationEnabled
+            manager.addTouchExplorationStateChangeListener(listener)
+            onDispose { manager.removeTouchExplorationStateChangeListener(listener) }
+        }
+    }
+    LaunchedEffect(touchExplorationEnabled) {
+        if (touchExplorationEnabled) controlsVisible = true
+    }
 
     // ===== 取源 =====
     LaunchedEffect(fileIdentity, resolveAttempt) {
@@ -463,8 +485,8 @@ private fun PlayerRuntime(
     }
 
     // 自动隐藏
-    LaunchedEffect(controlsVisible, ui.playing, menu, quickMenu, locked, ui.completed, ui.error) {
-        if (!controlsVisible || !ui.playing || menu != PlayerMenu.NONE || quickMenu || locked ||
+    LaunchedEffect(controlsVisible, touchExplorationEnabled, ui.playing, menu, quickMenu, locked, ui.completed, ui.error) {
+        if (!controlsVisible || touchExplorationEnabled || !ui.playing || menu != PlayerMenu.NONE || quickMenu || locked ||
             ui.completed || ui.error.isNotEmpty()
         ) return@LaunchedEffect
         val seconds = PlayerSettings.controlsAutoHideSeconds
