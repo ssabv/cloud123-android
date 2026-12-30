@@ -83,6 +83,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -136,6 +138,13 @@ import com.cloud123.app.model.SortKey
 import com.cloud123.app.ui.components.BadgeChip
 import com.cloud123.app.ui.components.FileTypeIcon
 import com.cloud123.app.ui.components.FileCoverVisual
+import com.cloud123.app.ui.components.ActiveFileType
+import com.cloud123.app.ui.components.CollectionError
+import com.cloud123.app.ui.components.CollectionNotice
+import com.cloud123.app.ui.components.CoverPlaceholder
+import com.cloud123.app.ui.components.FileListPlaceholder
+import com.cloud123.app.ui.components.loadingCollection
+import com.cloud123.app.ui.components.noticeViewport
 import com.cloud123.app.ui.components.FileListRow
 import com.cloud123.app.ui.components.SelectionCheck
 import com.cloud123.app.ui.components.FolderIcon
@@ -1400,7 +1409,7 @@ internal fun FileToolbar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = Space.md, end = Space.md, top = Space.xs, bottom = Space.xs),
+            .padding(start = Space.md, end = Space.md, bottom = Space.xs),
         verticalArrangement = Arrangement.spacedBy(Space.xxs),
     ) {
         // 搜索入口只跳转，避免打开两次输入法。
@@ -1422,7 +1431,7 @@ internal fun FileToolbar(
                         .background(MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f))
                         .clickable(role = Role.Button) { sortOpen = true }
                         .heightIn(min = Control.touch)
-                        .padding(horizontal = 14.dp, vertical = 5.dp),
+                        .padding(horizontal = Space.sm, vertical = Space.xs),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -1462,7 +1471,7 @@ internal fun FileToolbar(
                     Icon(
                         MiuixSymbols.filter,
                         "筛选类型",
-                        Modifier.size(23.dp),
+                        Modifier.size(Control.iconLg),
                         tint = if (filter != null) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
                     )
                 }
@@ -1482,7 +1491,7 @@ internal fun FileToolbar(
                 Icon(
                     if (displayMode == FileDisplayMode.LIST) MiuixSymbols.gridView else MiuixSymbols.listView,
                     if (displayMode == FileDisplayMode.LIST) "切换为平铺视图" else "切换为列表视图",
-                    Modifier.size(23.dp),
+                    Modifier.size(Control.iconLg),
                 )
             }
             // 新建恢复原版工具栏样式：普通蓝色加号，不再使用突兀的圆形实心按钮。
@@ -1490,16 +1499,13 @@ internal fun FileToolbar(
                 Icon(
                     MiuixSymbols.add,
                     "新建",
-                    Modifier.size(23.dp),
+                    Modifier.size(Control.iconLg),
                     tint = MiuixTheme.colorScheme.primary,
                 )
             }
         }
         if (filter != null) {
-            Button(onClick = { onFilter(null) }, insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
-                Text("类型 · ${filter.label}", color = MiuixTheme.colorScheme.primary)
-                Icon(MiuixSymbols.close1, "清除类型筛选", Modifier.size(18.dp))
-            }
+            ActiveFileType(filter) { onFilter(null) }
         }
     }
 }
@@ -1609,7 +1615,7 @@ private fun FileTile(
         val folderWidth = minOf(coverWidth * 0.64f, coverHeight * 0.76f / 0.75f, 144.dp)
 
         Card(
-            modifier = Modifier.fillMaxWidth() ,
+            modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.defaultColors(color = Color.Transparent),
             showIndication = true,
             onClick = onClick,
@@ -1619,10 +1625,10 @@ private fun FileTile(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(coverHeight)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(Control.tileCoverRadius))
                     .background(MiuixTheme.colorScheme.background)
                     .then(
-                        if (selected) Modifier.border(2.dp, MiuixTheme.colorScheme.primary, RoundedCornerShape(12.dp))
+                        if (selected) Modifier.border(2.dp, MiuixTheme.colorScheme.primary, RoundedCornerShape(Control.tileCoverRadius))
                         else Modifier,
                     ),
                 contentAlignment = Alignment.Center,
@@ -1636,7 +1642,7 @@ private fun FileTile(
                     SelectionCheck(
                         selected = selected,
                         onClick = { onClick() },
-                        modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+                        modifier = Modifier.align(Alignment.TopEnd).padding(Space.xxs),
                     )
                 }
             }
@@ -1647,12 +1653,12 @@ private fun FileTile(
             ) {
                 Column(Modifier.weight(1f).padding(start = Space.xxs)) {
                     Text(
-                        file.name, fontSize = FontSize.sub, lineHeight = 19.sp,
+                        file.name, fontSize = FontSize.sub, lineHeight = 20.sp,
                         fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface,
                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        formatShortDateTime(file.modifiedAt), fontSize = FontSize.caption, lineHeight = 17.sp,
+                        formatShortDateTime(file.modifiedAt), fontSize = FontSize.caption, lineHeight = 16.sp,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
@@ -1683,7 +1689,10 @@ private fun FooterHint(
         when {
             loadingMore -> CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, size = 20.dp)
             paginationError.isNotEmpty() -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("加载更多失败：$paginationError", fontSize = FontSize.caption, color = MiuixTheme.colorScheme.error)
+                Text(
+                    "加载更多失败：$paginationError", modifier = Modifier.padding(horizontal = Space.md),
+                    fontSize = FontSize.caption, color = MiuixTheme.colorScheme.error, textAlign = TextAlign.Center,
+                )
                 TextButton(
                     text = "重试加载", onClick = onRetry,
                     colors = ButtonDefaults.textButtonColors(color = Color.Transparent, textColor = MiuixTheme.colorScheme.primary),
@@ -1691,51 +1700,24 @@ private fun FooterHint(
                 )
             }
             hasMore -> Text("上拉加载更多", fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-            else -> Text("- 已加载全部内容 -", fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            else -> Text("已加载全部内容", fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
         }
     }
 }
 
-@Composable
-private fun CenteredLoading() {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(
-            strokeWidth = 2.dp,
-            colors = ProgressIndicatorDefaults.progressIndicatorColors(foregroundColor = MiuixTheme.colorScheme.primary),
-        )
-    }
-}
+private val FileTileColumns = GridCells.Adaptive(minSize = 140.dp)
 
 @Composable
-private fun EmptyState() {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                imageVector = MiuixSymbols.folder,
-                contentDescription = null,
-                modifier = Modifier.size(56.dp),
-                tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
-            )
-            Spacer(Modifier.height(Space.sm))
-            Text("这个文件夹是空的", fontSize = FontSize.callout, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-        }
-    }
-}
-
-@Composable
-private fun ErrorState(message: String, onRetry: () -> Unit) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(Space.xl)) {
-            Text(message, fontSize = FontSize.sub, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(Space.md))
-            TextButton(
-                text = "重试",
-                onClick = onRetry,
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                insideMargin = PaddingValues(horizontal = Space.xl, vertical = Space.xs),
-                minWidth = 0.dp,
-            )
-        }
+private fun FileTilesPlaceholder() {
+    LazyVerticalGrid(
+        columns = FileTileColumns,
+        modifier = Modifier.fillMaxSize().loadingCollection("正在加载文件"),
+        userScrollEnabled = false,
+        contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.xs),
+        horizontalArrangement = Arrangement.spacedBy(Space.xs),
+        verticalArrangement = Arrangement.spacedBy(Space.sm),
+    ) {
+        items(16) { CoverPlaceholder(16f / 9f) }
     }
 }
 
@@ -1774,7 +1756,7 @@ internal fun FilterMenuPanel(selected: FileTypeFilter?, onSelect: (FileTypeFilte
         Text(
             text = "筛选类型",
             fontSize = FontSize.caption,
-            lineHeight = 17.sp,
+            lineHeight = 16.sp,
             fontWeight = FontWeight.Medium,
             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             modifier = Modifier.fillMaxWidth(),
@@ -1812,7 +1794,7 @@ private fun FilterChip(
 ) {
     Button(
         onClick = onClick,
-        modifier = modifier.heightIn(min = Control.touch),
+        modifier = modifier.heightIn(min = Control.touch).semantics { this.selected = selected },
         colors = ButtonDefaults.buttonColors(color = if (selected) MiuixTheme.colorScheme.tertiaryContainer else MiuixTheme.colorScheme.secondaryContainer),
         insideMargin = PaddingValues(horizontal = 6.dp),
         minWidth = 0.dp,
@@ -1824,7 +1806,7 @@ private fun FilterChip(
             modifier = Modifier.size(14.dp),
             tint = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary,
         )
-        Spacer(Modifier.width(3.dp))
+        Spacer(Modifier.width(Space.xxs))
         Text(
             text = option.label,
             fontSize = FontSize.caption,
@@ -2082,7 +2064,7 @@ private fun SafeBoxTile(onClick: () -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(coverHeight)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(Control.tileCoverRadius))
                     .background(MiuixTheme.colorScheme.background),
                 contentAlignment = Alignment.Center,
             ) {
@@ -2096,7 +2078,7 @@ private fun SafeBoxTile(onClick: () -> Unit) {
                 Text(
                     text = "保险箱",
                     fontSize = FontSize.sub,
-                    lineHeight = 19.sp,
+                    lineHeight = 20.sp,
                     fontWeight = FontWeight.Medium,
                     color = MiuixTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -2200,12 +2182,26 @@ internal fun BoxScope.FilesContent(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 when {
-                    page.loading -> CenteredLoading()
-                    page.files.isEmpty() && page.error.isNotEmpty() -> ErrorState(
+                    page.loading && page.displayMode == FileDisplayMode.TILE -> FileTilesPlaceholder()
+                    page.loading -> FileListPlaceholder()
+                    page.files.isEmpty() && page.error.isNotEmpty() -> CollectionError(
+                        title = "文件列表加载失败",
                         message = page.error,
+                        modifier = Modifier.padding(bottom = bottomClearance).noticeViewport(),
                         onRetry = onReload,
                     )
-                    page.files.isEmpty() -> EmptyState()
+                    page.files.isEmpty() && page.filter != null -> CollectionNotice(
+                        icon = MiuixSymbols.filter,
+                        title = "没有符合筛选条件的项目",
+                        description = "清除类型筛选，查看此目录中的全部内容",
+                        modifier = Modifier.padding(bottom = bottomClearance).noticeViewport(),
+                    )
+                    page.files.isEmpty() -> CollectionNotice(
+                        icon = MiuixSymbols.folder,
+                        title = "这个文件夹是空的",
+                        description = "点上方的加号上传文件或新建文件夹",
+                        modifier = Modifier.padding(bottom = bottomClearance).noticeViewport(),
+                    )
                     page.displayMode == FileDisplayMode.LIST -> LazyColumn(
                         state = pageListState,
                         modifier = Modifier.fillMaxSize()
@@ -2249,7 +2245,7 @@ internal fun BoxScope.FilesContent(
                     }
                     else -> LazyVerticalGrid(
                         state = pageGridState,
-                        columns = GridCells.Adaptive(minSize = 140.dp),
+                        columns = FileTileColumns,
                         modifier = Modifier.fillMaxSize()
                             .then(gridGesturesForFolder(pageFolderId, pageGridState)),
                         contentPadding = PaddingValues(

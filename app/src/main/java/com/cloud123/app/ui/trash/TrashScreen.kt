@@ -27,6 +27,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +47,10 @@ import com.cloud123.app.data.VerifyApi
 import com.cloud123.app.model.Crumb
 import com.cloud123.app.model.PanFile
 import com.cloud123.app.ui.components.CloudSearch
+import com.cloud123.app.ui.components.CollectionError
+import com.cloud123.app.ui.components.CollectionNotice
+import com.cloud123.app.ui.components.FileListPlaceholder
+import com.cloud123.app.ui.components.noticeViewport
 import com.cloud123.app.ui.components.FileListRow
 import com.cloud123.app.ui.components.FileTypeIcon
 import com.cloud123.app.ui.components.PageIconButton
@@ -202,7 +208,7 @@ private fun TrashSortRow(selected: TrashSort, ascending: Boolean, onSort: (Trash
             val active = sort == selected
             val color = if (active) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary
             Button(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).semantics { this.selected = active },
                 onClick = { onSort(sort) },
                 colors = ButtonDefaults.buttonColors(color = if (active) color.copy(alpha = 0.1f) else Color.Transparent),
                 insideMargin = PaddingValues(horizontal = Space.sm, vertical = Space.xs),
@@ -244,70 +250,72 @@ private fun TrashList(
     onToggle: (PanFile) -> Unit,
 ) {
     if (state.loading) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(strokeWidth = 2.5.dp)
+        FileListPlaceholder(Modifier.navigationBarsPadding())
+        return
+    }
+    if (visible.isEmpty()) {
+        val viewport = Modifier.navigationBarsPadding()
+            .padding(bottom = if (state.selectionMode) 96.dp else 0.dp)
+            .noticeViewport()
+        when {
+            state.error.isNotEmpty() && state.items.isEmpty() -> CollectionError(
+                title = "回收站加载失败",
+                message = state.error,
+                modifier = viewport,
+                onRetry = onReload,
+            )
+            state.items.isEmpty() && state.next == null -> CollectionNotice(
+                icon = MiuixSymbols.delete,
+                title = "回收站是空的",
+                modifier = viewport,
+            )
+            state.error.isEmpty() -> Column(
+                modifier = viewport,
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                CollectionNotice(
+                    icon = MiuixSymbols.search,
+                    title = if (state.next == null) "没有匹配的文件" else "已加载的项目中没有匹配的文件",
+                    modifier = Modifier,
+                )
+                TrashFooter(state, onMore)
+            }
         }
         return
     }
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().navigationBarsPadding(),
         contentPadding = PaddingValues(bottom = if (state.selectionMode) 96.dp else Space.xl),
     ) {
-        if (visible.isEmpty()) {
-            item(key = "empty") {
-                Column(
-                    modifier = Modifier.fillParentMaxHeight().fillMaxWidth().padding(horizontal = Space.md),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    when {
-                        state.error.isNotEmpty() && state.items.isEmpty() -> {
-                            Text(state.error, color = MiuixTheme.colorScheme.error)
-                            TextButton(text = "重试", onClick = onReload)
-                        }
-                        state.items.isEmpty() && state.next == null -> {
-                            Icon(MiuixSymbols.delete, null, Modifier.size(54.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.4f))
-                            Spacer(Modifier.height(Space.sm))
-                            Text("回收站是空的", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                        }
-                        state.error.isEmpty() -> {
-                            val text = if (state.next == null) "没有匹配的文件" else "已加载的项目中没有匹配的文件"
-                            Text(text, fontSize = FontSize.sub, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                            TrashFooter(state, onMore)
-                        }
+        items(visible, key = { it.id }, contentType = { it.isFolder }) { file ->
+            FileListRow(
+                file = file,
+                metaText = remember(file) { trashMetadata(file) },
+                onClick = {
+                    if (state.selectionMode) onToggle(file) else if (!state.refreshing) onItem(file)
+                },
+                onLongClick = { onToggle(file) },
+                selected = if (state.selectionMode) file.id in state.selectedIds else null,
+                endAction = {
+                    if (state.selectionMode) {
+                        SelectionCheck(file.id in state.selectedIds, enabled = !state.refreshing) { onToggle(file) }
+                    } else {
+                        TextButton(text = "还原", enabled = !state.refreshing, onClick = { onRestore(file) })
                     }
-                }
-            }
-        } else {
-            items(visible, key = { it.id }, contentType = { it.isFolder }) { file ->
-                FileListRow(
-                    file = file,
-                    metaText = remember(file) { trashMetadata(file) },
-                    onClick = {
-                        if (state.selectionMode) onToggle(file) else if (!state.refreshing) onItem(file)
-                    },
-                    onLongClick = { onToggle(file) },
-                    selected = if (state.selectionMode) file.id in state.selectedIds else null,
-                    endAction = {
-                        if (state.selectionMode) {
-                            SelectionCheck(file.id in state.selectedIds, enabled = !state.refreshing) { onToggle(file) }
-                        } else {
-                            TextButton(text = "还原", enabled = !state.refreshing, onClick = { onRestore(file) })
-                        }
-                    },
-                )
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = Space.md + Control.listFileIcon + Space.sm, end = Space.md),
-                    thickness = Control.hairline,
-                    color = MiuixTheme.colorScheme.dividerLine,
-                )
-            }
-            if (state.error.isEmpty() && !state.refreshing) {
-                item(key = "footer") {
-                    Column(Modifier.fillMaxWidth().padding(Space.md), horizontalAlignment = Alignment.CenterHorizontally) {
-                        TrashFooter(state, onMore)
-                    }
+                },
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(start = Space.md + Control.listFileIcon + Space.sm, end = Space.md),
+                thickness = Control.hairline,
+                color = MiuixTheme.colorScheme.dividerLine,
+            )
+        }
+        if (state.error.isEmpty() && !state.refreshing) {
+            item(key = "footer") {
+                Column(Modifier.fillMaxWidth().padding(Space.md), horizontalAlignment = Alignment.CenterHorizontally) {
+                    TrashFooter(state, onMore)
                 }
             }
         }

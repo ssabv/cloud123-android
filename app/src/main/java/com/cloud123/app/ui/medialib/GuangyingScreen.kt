@@ -5,13 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -26,7 +24,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -53,6 +50,9 @@ import com.cloud123.app.data.SharedLinkRef
 import com.cloud123.app.data.lumen.LumenAccess
 import com.cloud123.app.data.lumen.LumenPlaylist
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.cloud123.app.ui.components.CollectionError
+import com.cloud123.app.ui.components.CollectionNotice
+import com.cloud123.app.ui.components.noticeViewport
 import com.cloud123.app.ui.components.CloudSearch
 import com.cloud123.app.ui.components.PageIconButton
 import com.cloud123.app.ui.components.PageMessage
@@ -69,7 +69,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -319,18 +318,40 @@ internal fun GuangyingScreen(
         }
         Text("${visible.size} 部 · $mode", modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.sm),
             fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-        if (state.error.isNotBlank()) {
-            PageMessage(state.error, actionLabel = "重试", onAction = { state.loadedAt = 0; state.refresh++ })
+        val retry: () -> Unit = {
+            state.loadedAt = 0
+            state.refresh++
+        }
+        if (state.error.isNotBlank() && entries.isNotEmpty()) {
+            PageMessage(state.error, actionLabel = "重试", onAction = retry)
         }
         if (visible.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                if (loading) CircularProgressIndicator()
-                else if (state.error.isBlank()) Text(if (query.isBlank()) "光影阁暂无影片" else "没有匹配的影片")
+            val viewport = Modifier.padding(bottom = bottomClearance)
+            when {
+                loading && entries.isEmpty() -> PosterGridPlaceholder(bottomClearance)
+                state.error.isNotBlank() && entries.isEmpty() -> CollectionError(
+                    title = "海报墙加载失败",
+                    message = state.error,
+                    modifier = viewport.noticeViewport(),
+                    onRetry = retry,
+                )
+                query.isNotBlank() -> CollectionNotice(
+                    icon = MiuixSymbols.search,
+                    title = "没有匹配的影片",
+                    modifier = viewport.noticeViewport(),
+                ) {
+                    TextButton("清除关键词", onClick = { state.query = "" })
+                }
+                else -> CollectionNotice(
+                    icon = MiuixSymbols.video,
+                    title = "光影阁暂无影片",
+                    modifier = viewport.noticeViewport(),
+                )
             }
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(92.dp), state = grid, modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = Space.sm, end = Space.sm, bottom = bottomClearance + 18.dp),
+                columns = PosterColumns, state = grid, modifier = Modifier.fillMaxSize(),
+                contentPadding = posterGridPadding(bottomClearance),
                 horizontalArrangement = Arrangement.spacedBy(Space.xs),
                 verticalArrangement = Arrangement.spacedBy(Space.md),
             ) {

@@ -1,5 +1,6 @@
 package com.cloud123.app.ui
 
+import androidx.compose.ui.unit.dp
 import com.cloud123.app.data.FastlinkResultItem
 import com.cloud123.app.model.UserProfile
 import com.cloud123.app.ui.files.copyable
@@ -8,6 +9,7 @@ import com.cloud123.app.ui.player.TrackOption
 import com.cloud123.app.ui.player.subtitleSelectionIndex
 import com.cloud123.app.ui.search.SearchUiState
 import com.cloud123.app.ui.search.forQuery
+import com.cloud123.app.ui.search.searchTypeColumns
 import com.cloud123.app.ui.search.withPaginationError
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -52,6 +54,14 @@ class FrontendRegressionTest {
         assertEquals("验证码已过期", "验证码已过期".displayMessage("加载失败"))
         assertEquals("文件已移动", java.io.FileNotFoundException("/data/file").userMessage("文件已移动"))
         assertEquals("文件超过预览上限", java.io.IOException("文件超过预览上限").userMessage("预览失败"))
+    }
+
+    @Test fun searchTypesFitTheAvailableWidthAndScaledLabels() {
+        assertEquals(5, searchTypeColumns(328.dp, 42.dp))
+        assertEquals(4, searchTypeColumns(288.dp, 56.dp))
+        assertEquals(3, searchTypeColumns(288.dp, 84.dp))
+        assertEquals(1, searchTypeColumns(40.dp, 84.dp))
+        assertEquals(5, searchTypeColumns(768.dp, 42.dp))
     }
 
     @Test fun changingSearchQueryDropsStaleResultsAndErrors() {

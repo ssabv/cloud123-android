@@ -7,8 +7,6 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import com.cloud123.app.ui.components.PageMessage
 import com.cloud123.app.ui.theme.MiuixSymbols
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -68,6 +66,10 @@ import com.cloud123.app.core.FileCategory
 import com.cloud123.app.core.fileCategoryOf
 import com.cloud123.app.model.Crumb
 import com.cloud123.app.model.PanFile
+import com.cloud123.app.ui.components.CollectionError
+import com.cloud123.app.ui.components.CollectionNotice
+import com.cloud123.app.ui.components.FileListPlaceholder
+import com.cloud123.app.ui.components.noticeViewport
 import com.cloud123.app.ui.components.FileListRow
 import com.cloud123.app.ui.files.BatchDeleteSheet
 import top.yukonga.miuix.kmp.basic.BreadcrumbBar
@@ -417,33 +419,19 @@ internal fun SafeBoxContent(
                 )
             }
             when {
-                state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(26.dp),
-                        strokeWidth = 2.dp,
-                        colors = ProgressIndicatorDefaults.progressIndicatorColors(
-                            foregroundColor = MiuixTheme.colorScheme.primary,
-                        ),
-                        size = 26.dp,
-                    )
-                }
-                state.error.isNotBlank() && state.files.isEmpty() -> Box(
-                    Modifier.fillMaxSize(), contentAlignment = Alignment.Center,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(state.error, color = MiuixTheme.colorScheme.error)
-                        TextButton(text = "重试", onClick = onReload)
-                    }
-                }
-                state.files.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(MiuixSymbols.security1, null, modifier = Modifier.size(54.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
-                        Spacer(Modifier.height(Space.sm))
-                        Text("保险箱是空的", fontSize = FontSize.callout, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                        Spacer(Modifier.height(Space.xxs))
-                        Text("在文件列表三点菜单中选择「移入保险箱」", fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantActions)
-                    }
-                }
+                state.loading -> FileListPlaceholder(Modifier.navigationBarsPadding())
+                state.error.isNotBlank() && state.files.isEmpty() -> CollectionError(
+                    title = "保险箱加载失败",
+                    message = state.error,
+                    modifier = Modifier.navigationBarsPadding().noticeViewport(),
+                    onRetry = onReload,
+                )
+                state.files.isEmpty() -> CollectionNotice(
+                    icon = MiuixSymbols.security1,
+                    title = if (state.crumbs.size > 1) "这个文件夹是空的" else "保险箱是空的",
+                    description = "在文件的更多操作中选择「移入保险箱」",
+                    modifier = Modifier.navigationBarsPadding().noticeViewport(),
+                )
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 120.dp),

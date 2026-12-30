@@ -1,5 +1,9 @@
 package com.cloud123.app.ui.components
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.Alignment
 import top.yukonga.miuix.kmp.basic.Surface
@@ -15,7 +19,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.cloud123.app.model.FileTypeFilter
+import com.cloud123.app.ui.theme.Control
+import com.cloud123.app.ui.theme.FontSize
+import com.cloud123.app.ui.theme.Space
 import com.cloud123.app.ui.theme.MiuixSymbols
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InputField
@@ -32,14 +43,14 @@ internal fun CloudSearch(
     onOpen: (() -> Unit)? = null,
     onCancel: (() -> Unit)? = null,
     onSearchAction: (() -> Unit)? = null,
-    horizontalInset: Dp = 16.dp,
+    horizontalInset: Dp = Space.md,
 ) {
     // 结果和返回操作属于页面。保持 SearchBar 的结果层关闭，InputField 独立处理焦点。
     var editing by remember { mutableStateOf(onCancel != null) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         SearchBar(
             modifier = Modifier.weight(1f),
-            insideMargin = DpSize(if (onOpen == null) horizontalInset else 0.dp, 8.dp),
+            insideMargin = DpSize(if (onOpen == null) horizontalInset else 0.dp, Space.xs),
             expanded = false,
             onExpandedChange = {},
             inputField = {
@@ -73,7 +84,24 @@ internal fun CloudSearch(
             }
         }
         if (onCancel != null) {
-            TextButton(text = "取消", onClick = onCancel, modifier = Modifier.padding(end = 12.dp))
+            TextButton(text = "取消", onClick = onCancel, modifier = Modifier.padding(end = Space.sm))
         }
+    }
+}
+
+@Composable
+internal fun ActiveFileType(filter: FileTypeFilter, modifier: Modifier = Modifier, onClear: () -> Unit) {
+    val colors = MiuixTheme.colorScheme
+    Button(
+        onClick = onClear,
+        modifier = modifier,
+        colors = ButtonDefaults.buttonColors(color = colors.tertiaryContainer),
+        insideMargin = PaddingValues(horizontal = Space.sm, vertical = Space.xs),
+        minWidth = 0.dp,
+        minHeight = Control.touch,
+    ) {
+        Text("类型 · ${filter.label}", fontSize = FontSize.sub, color = colors.primary)
+        Spacer(Modifier.width(Space.xs))
+        Icon(MiuixSymbols.close1, "清除类型筛选", Modifier.size(Control.iconSm), tint = colors.primary)
     }
 }

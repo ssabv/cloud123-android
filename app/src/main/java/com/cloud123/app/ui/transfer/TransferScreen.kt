@@ -4,9 +4,11 @@ import com.cloud123.app.ui.displayMessage
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.flow.retryWhen
+import kotlin.math.roundToInt
 import com.cloud123.app.ui.userMessage
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.RowScope
+import com.cloud123.app.core.formatShortDateTime
 import com.cloud123.app.core.formatSize
 import com.cloud123.app.ui.theme.MiuixSymbols
 import androidx.compose.ui.unit.Dp
@@ -24,11 +26,13 @@ import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.cloud123.app.ui.components.CollectionError
+import com.cloud123.app.ui.components.CollectionNotice
+import com.cloud123.app.ui.components.FileListPlaceholder
+import com.cloud123.app.ui.components.noticeViewport
 import com.cloud123.app.ui.components.PageIconButton
 import com.cloud123.app.ui.components.PageScaffold
 import com.cloud123.app.ui.components.DirectFolderPicker
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,11 +44,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,10 +58,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -95,8 +95,8 @@ fun TransferScreen(bottomClearance: Dp, offlineRequest: Int = 0, downloadRequest
     val repository = AppGraph.downloads
     val context = androidx.compose.ui.platform.LocalContext.current
     var tab by remember { mutableStateOf(TransferTab.UPLOAD) }
-    var snapshots by remember { mutableStateOf<List<DownloadSnapshot>>(emptyList()) }
-    var offlineTasks by remember { mutableStateOf<List<OfflineTask>>(emptyList()) }
+    var snapshots by remember { mutableStateOf<List<DownloadSnapshot>?>(null) }
+    var offlineTasks by remember { mutableStateOf<List<OfflineTask>?>(null) }
     var offlineError by remember { mutableStateOf("") }
     var offlineRefresh by remember { mutableStateOf(0) }
     var showOfflineAdd by remember { mutableStateOf(false) }
@@ -273,15 +273,29 @@ fun TransferScreen(bottomClearance: Dp, offlineRequest: Int = 0, downloadRequest
                             })
                         }
                     }
+                    if (snapshots.isNullOrEmpty() && downloadError.isNotBlank()) {
+                        CollectionError(
+                            title = "下载记录加载失败",
+                            message = downloadError,
+                            modifier = Modifier.padding(bottom = bottomClearance).noticeViewport(),
+                            onRetry = { legacyRefresh++ },
+                        )
+                        return@Column
+                    }
                     if (downloadError.isNotBlank()) {
                         Text(downloadError, modifier = Modifier.padding(horizontal = Space.md), fontSize = FontSize.caption, color = MiuixTheme.colorScheme.error)
                     }
                     if (downloadMessage.isNotBlank()) {
                         Text(downloadMessage, modifier = Modifier.padding(horizontal = Space.md), fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     }
+                    val rows = snapshots
+                    if (rows == null) {
+                        FileListPlaceholder(Modifier.padding(bottom = bottomClearance), "正在加载下载记录")
+                        return@Column
+                    }
                     DownloadList(
                         bottomClearance = bottomClearance,
-                        snapshots = snapshots,
+                        snapshots = rows,
                         onVerify = { id ->
                             scope.launch {
                                 downloadMessage = ""
@@ -324,8 +338,10 @@ fun TransferScreen(bottomClearance: Dp, offlineRequest: Int = 0, downloadRequest
 
                 TransferTab.OFFLINE -> OfflineList(
                     bottomClearance = bottomClearance,
-                    tasks = offlineTasks,
+                    tasks = offlineTasks.orEmpty(),
+                    loading = offlineTasks == null,
                     error = offlineError,
+                    onReload = { offlineRefresh++ },
                     onAdd = { showOfflineAdd = true },
                     onCancel = { task ->
                         scope.launch {
@@ -344,7 +360,7 @@ fun TransferScreen(bottomClearance: Dp, offlineRequest: Int = 0, downloadRequest
                     onRemove = { task ->
                         scope.launch {
                             runCatching { AppGraph.offline.remove(listOf(task.id)) }
-                                .onSuccess { offlineTasks = offlineTasks.filterNot { it.id == task.id }; offlineError = "" }
+                                .onSuccess { offlineTasks = offlineTasks.orEmpty().filterNot { it.id == task.id }; offlineError = "" }
                                 .onFailure { offlineError = it.userMessage("删除失败") }
                             offlineRefresh++
                         }
@@ -352,7 +368,7 @@ fun TransferScreen(bottomClearance: Dp, offlineRequest: Int = 0, downloadRequest
                     onClearFinished = {
                         scope.launch {
                             runCatching { AppGraph.offline.removeByStatus(listOf(2)) }
-                                .onSuccess { offlineTasks = offlineTasks.filterNot { it.success }; offlineError = "" }
+                                .onSuccess { offlineTasks = offlineTasks.orEmpty().filterNot { it.success }; offlineError = "" }
                                 .onFailure { offlineError = it.userMessage("清空失败") }
                             offlineRefresh++
                         }
@@ -383,7 +399,12 @@ private fun UploadList(bottomClearance: Dp) {
         return
     }
     if (tasks.isEmpty()) {
-        EmptyTransfer("暂无上传任务", "在文件页点顶部新建，可一次多选文件，或直接选择整个文件夹上传", MiuixSymbols.uploadCloud)
+        CollectionNotice(
+            icon = MiuixSymbols.uploadCloud,
+            title = "暂无上传任务",
+            description = "点右上角的加号上传文件，也可在文件页上传整个文件夹",
+            modifier = Modifier.padding(bottom = bottomClearance).noticeViewport(),
+        )
         return
     }
     UploadTasks(
@@ -400,7 +421,7 @@ private fun UploadList(bottomClearance: Dp) {
 
 /** Keep the live status beside the icon. Progress and sizes get the entire card width. */
 @Composable
-private fun TransferCard(
+internal fun TransferCard(
     name: String,
     status: String,
     bytes: Long,
@@ -409,11 +430,15 @@ private fun TransferCard(
     progress: Float?,
     completed: Boolean,
     failed: Boolean,
+    timestamp: Long = 0,
     onClick: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit,
     extra: @Composable () -> Unit = {},
 ) {
     val colors = MiuixTheme.colorScheme
+    val detailStyle = MiuixTheme.textStyles.footnote2.copy(
+        fontSize = FontSize.caption, lineHeight = 16.sp, fontFeatureSettings = "tnum",
+    )
     Card(
         modifier = Modifier.fillMaxWidth().padding(vertical = Space.xxs),
         insideMargin = PaddingValues(horizontal = Space.sm, vertical = Space.sm),
@@ -424,39 +449,50 @@ private fun TransferCard(
             FileTypeIcon(fileName = name, size = 40.dp)
             Spacer(Modifier.width(Space.sm))
             Column(Modifier.weight(1f)) {
-                Text(name, fontSize = FontSize.callout, fontWeight = FontWeight.Medium,
-                    color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(3.dp))
+                Text(name, fontSize = FontSize.body, fontWeight = FontWeight.Medium,
+                    color = colors.onSurface, maxLines = 2, lineHeight = 24.sp, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(Space.xxs))
                 val details = when {
                     completed -> "$status · ${formatSize(if (total > 0) total else bytes)}"
                     speed > 0 -> "$status · ${formatSpeed(speed)}"
                     else -> status
                 }
-                Text(details, fontSize = FontSize.caption, lineHeight = 17.sp,
+                Text(details, style = detailStyle,
                     color = when {
                         failed -> colors.error
                         speed > 0 -> colors.primary
                         else -> colors.onSurfaceVariantSummary
                     },
                     maxLines = 3, overflow = TextOverflow.Ellipsis)
+                if (timestamp > 0) {
+                    Spacer(Modifier.height(Space.xxs))
+                    Text(formatShortDateTime(timestamp), style = detailStyle, color = colors.onSurfaceVariantSummary)
+                }
             }
             actions()
         }
         if (progress != null) {
             Spacer(Modifier.height(Space.xs))
-            LinearProgressIndicator(
-                progress = progress,
-                modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(Radius.pill)),
-                colors = ProgressIndicatorDefaults.progressIndicatorColors(
-                    foregroundColor = colors.primary, backgroundColor = colors.secondaryContainer,
-                ),
-                height = 4.dp,
-            )
-            Spacer(Modifier.height(Space.xxs))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val percent = transferPercent(progress, total)
+            if (percent != null) {
+                LinearProgressIndicator(
+                    progress = progress,
+                    modifier = Modifier.fillMaxWidth().height(Space.xxs).clip(RoundedCornerShape(Radius.pill)),
+                    colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                        foregroundColor = colors.primary, backgroundColor = colors.secondaryContainer,
+                    ),
+                    height = Space.xxs,
+                )
+                Spacer(Modifier.height(Space.xxs))
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.xs),
+            ) {
                 Text(transferSizeLabel(bytes, total), modifier = Modifier.weight(1f),
-                    fontSize = FontSize.caption, color = colors.onSurfaceVariantSummary)
-                if (total > 0) Text("${(progress * 100).toInt()}%", fontSize = FontSize.caption,
+                    style = detailStyle, color = colors.onSurfaceVariantSummary)
+                if (percent != null) Text("$percent%", style = detailStyle,
                     fontWeight = FontWeight.Medium, color = colors.onSurface)
             }
         }
@@ -480,11 +516,18 @@ internal val UploadTask.section: TransferSection
         else -> TransferSection.ATTENTION
     }
 
+/** Offline tasks can report progress before the size is known. Never round up to completion. */
+internal fun transferPercent(progress: Float, total: Long): Int? = when {
+    total <= 0 && progress <= 0f -> null
+    progress >= 1f -> 100
+    else -> (progress * 100).roundToInt().coerceIn(0, 99)
+}
+
 internal fun transferSizeLabel(bytes: Long, total: Long): String =
     if (total > 0) "${formatSize(bytes)} / ${formatSize(total)}" else "已传输 ${formatSize(bytes)}"
 
 @Composable
-private fun TransferControl(label: String, onClick: () -> Unit) {
+internal fun TransferControl(label: String, onClick: () -> Unit) {
     TextButton(
         text = label, onClick = onClick,
         colors = ButtonDefaults.textButtonColors(color = Color.Transparent, textColor = MiuixTheme.colorScheme.primary),
@@ -516,7 +559,7 @@ private fun UploadRow(task: UploadTask, retryAvailable: Boolean, onRetry: () -> 
         actions = {
             if (task.active) {
                 IconButton(onClick = onCancel, modifier = Modifier.size(48.dp)) {
-                    Icon(MiuixSymbols.pause, "暂停上传", Modifier.size(22.dp), tint = MiuixTheme.colorScheme.primary)
+                    Icon(MiuixSymbols.pause, "暂停上传", Modifier.size(Control.iconLg), tint = MiuixTheme.colorScheme.primary)
                 }
             } else {
                 if ((paused || failed) && retryAvailable) TransferControl(if (paused) "继续" else "重试", onRetry)
@@ -546,7 +589,12 @@ internal fun DownloadList(
     onOpen: (DownloadSnapshot) -> Unit = {},
 ) {
     if (snapshots.isEmpty()) {
-        EmptyTransfer("暂无下载任务", "在文件列表三点菜单中选择「下载」")
+        CollectionNotice(
+            icon = MiuixSymbols.download,
+            title = "暂无下载任务",
+            description = "在文件的更多操作中选择「下载」",
+            modifier = Modifier.padding(bottom = bottomClearance).noticeViewport(),
+        )
         return
     }
     val (active, needsAttention, done) = remember(snapshots) {
@@ -562,20 +610,20 @@ internal fun DownloadList(
         contentPadding = PaddingValues(start = Space.md, end = Space.md, bottom = bottomClearance),
     ) {
         if (active.isNotEmpty()) {
-            item(key = "dl_header_active", contentType = "header") { GroupHeader("进行中 ${active.size}") }
+            item(key = "dl_header_active", contentType = "header") { TransferGroupHeader("进行中 ${active.size}") }
             items(active, key = { it.id }, contentType = { "download" }) { task ->
                 DownloadRow(task, onCancel, onPause, onRetry, onVerify, onOpen)
             }
         }
         if (needsAttention.isNotEmpty()) {
-            item(key = "dl_header_attention", contentType = "header") { GroupHeader("待处理 ${needsAttention.size}") }
+            item(key = "dl_header_attention", contentType = "header") { TransferGroupHeader("待处理 ${needsAttention.size}") }
             items(needsAttention, key = { it.id }, contentType = { "download" }) { task ->
                 DownloadRow(task, onCancel, onPause, onRetry, onVerify, onOpen)
             }
         }
         if (done.isNotEmpty()) {
             item(key = "dl_header_done", contentType = "header") {
-                GroupHeader("已完成 ${done.size}") {
+                TransferGroupHeader("已完成 ${done.size}") {
                     TextButton(
                         text = "清除完成记录",
                         onClick = onClearFinished,
@@ -598,15 +646,17 @@ internal fun DownloadList(
 }
 
 @Composable
-private fun GroupHeader(title: String, action: @Composable (() -> Unit)? = null) {
+internal fun TransferGroupHeader(title: String, action: @Composable (() -> Unit)? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = Space.md, bottom = Space.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, fontSize = FontSize.callout, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
-        Spacer(Modifier.weight(1f))
+        Text(
+            title, modifier = Modifier.weight(1f), fontSize = FontSize.sub,
+            fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onSurface,
+        )
         action?.invoke()
     }
 }
@@ -630,7 +680,7 @@ private fun DownloadRow(task: DownloadSnapshot, onCancel: (Long) -> Unit, onPaus
             if (task.managed && !task.successful) {
                 if (task.running) {
                     IconButton(onClick = { onPause(task.id) }, modifier = Modifier.size(48.dp)) {
-                        Icon(MiuixSymbols.pause, "暂停下载", Modifier.size(22.dp), tint = MiuixTheme.colorScheme.primary)
+                        Icon(MiuixSymbols.pause, "暂停下载", Modifier.size(Control.iconLg), tint = MiuixTheme.colorScheme.primary)
                     }
                 } else {
                     TransferControl(if (task.failed) "重试" else "继续") { onRetry(task.id) }
@@ -640,40 +690,6 @@ private fun DownloadRow(task: DownloadSnapshot, onCancel: (Long) -> Unit, onPaus
             RemoveControl(if (finished) "移除记录" else "取消下载") { onCancel(task.id) }
         },
     )
-}
-
-@Composable
-private fun EmptyTransfer(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector = MiuixSymbols.download) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                modifier = Modifier
-                    .size(84.dp)
-                    .clip(CircleShape)
-                    .background(MiuixTheme.colorScheme.surface)
-                    .border(Control.hairline, MiuixTheme.colorScheme.dividerLine, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(32.dp),
-                    tint = MiuixTheme.colorScheme.onSurface,
-                )
-            }
-            Spacer(Modifier.height(Space.md))
-            Text(title, fontSize = FontSize.title, fontWeight = FontWeight.Bold, color = MiuixTheme.colorScheme.onSurface)
-            Spacer(Modifier.height(Space.xs))
-            Text(
-                text = subtitle,
-                fontSize = FontSize.sub,
-                lineHeight = 22.sp,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 64.dp),
-            )
-        }
-    }
 }
 
 @Composable
@@ -742,20 +758,20 @@ internal fun UploadTasks(
         contentPadding = PaddingValues(start = Space.md, end = Space.md, bottom = bottomClearance),
     ) {
         if (active.isNotEmpty()) {
-            item(key = "up_header_active", contentType = "header") { GroupHeader("进行中 ${active.size}") }
+            item(key = "up_header_active", contentType = "header") { TransferGroupHeader("进行中 ${active.size}") }
             items(active, key = { it.id }, contentType = { "upload" }) { task ->
                 UploadRow(task, retryAvailable = canRetry(task.id), onRetry = { onRetry(task.id) }, onConflict = { onConflict(task.id, it) }) { onPause(task.id) }
             }
         }
         if (attention.isNotEmpty()) {
-            item(key = "up_header_attention", contentType = "header") { GroupHeader("待处理 ${attention.size}") }
+            item(key = "up_header_attention", contentType = "header") { TransferGroupHeader("待处理 ${attention.size}") }
             items(attention, key = { it.id }, contentType = { "upload" }) { task ->
                 UploadRow(task, retryAvailable = canRetry(task.id), onRetry = { onRetry(task.id) }, onConflict = { onConflict(task.id, it) }) { onRemove(task.id) }
             }
         }
         if (done.isNotEmpty() || hasFailures) {
             item(key = "up_header_done", contentType = "header") {
-                GroupHeader(if (done.isEmpty()) "" else "已完成 ${done.size}") {
+                TransferGroupHeader(if (done.isEmpty()) "" else "已完成 ${done.size}") {
                     TextButton(
                         text = when {
                             done.isEmpty() -> "清除失败记录"

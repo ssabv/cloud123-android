@@ -47,6 +47,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -190,6 +192,7 @@ private fun sizeParts(text: String): SizeParts {
     else SizeParts(text.take(index), text.drop(index))
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CapacitySection(profile: UserProfile, refreshing: Boolean, onRefresh: () -> Unit) {
     val used = sizeParts(formatSize(profile.spaceUsed))
@@ -198,41 +201,49 @@ internal fun CapacitySection(profile: UserProfile, refreshing: Boolean, onRefres
         verticalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    buildAnnotatedString {
-                        append(used.value)
-                        withStyle(SpanStyle(fontSize = FontSize.sub, fontWeight = FontWeight.Medium)) {
-                            append(" ${used.unit}")
-                        }
-                    },
-                    fontSize = FontSize.metric,
-                    lineHeight = 30.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MiuixTheme.colorScheme.onSurface,
-                )
-                Text(
-                    if (profile.spaceTotal > 0) "已用 · 共 ${formatSize(profile.spaceTotal)}" else "已用空间",
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    fontSize = FontSize.caption,
-                )
-            }
-            if (profile.growthLevel > 0) {
-                Column(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(Radius.sm))
-                        .background(MiuixTheme.colorScheme.secondaryContainer)
-                        .padding(horizontal = Space.sm, vertical = Space.xxs),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text("成长容量", fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            FlowRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(Space.xs),
+            ) {
+                Column(Modifier.padding(end = Space.xs)) {
                     Text(
-                        "LV${profile.growthLevel}",
-                        fontSize = FontSize.callout,
-                        fontWeight = FontWeight.Bold,
+                        buildAnnotatedString {
+                            withStyle(SpanStyle(fontFeatureSettings = "tnum")) {
+                                append(used.value)
+                            }
+                            withStyle(SpanStyle(fontSize = FontSize.sub, fontWeight = FontWeight.Medium)) {
+                                append(" ${used.unit}")
+                            }
+                        },
+                        fontSize = FontSize.metric,
+                        lineHeight = 32.sp,
+                        fontWeight = FontWeight.SemiBold,
                         color = MiuixTheme.colorScheme.onSurface,
                     )
+                    Text(
+                        if (profile.spaceTotal > 0) "已用 · 共 ${formatSize(profile.spaceTotal)}" else "已用空间",
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        fontSize = FontSize.caption,
+                    )
+                }
+                if (profile.growthLevel > 0) {
+                    Column(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(Radius.sm))
+                            .background(MiuixTheme.colorScheme.secondaryContainer)
+                            .padding(horizontal = Space.sm, vertical = Space.xxs),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text("成长容量", fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                        Text(
+                            "LV${profile.growthLevel}",
+                            fontSize = FontSize.body,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
                 }
             }
             Spacer(Modifier.width(Space.xxs))
@@ -287,7 +298,7 @@ private fun RowScope.QuickEntry(icon: VariableSymbol, label: String, onClick: ()
     }
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun MineContent(
     state: MineUiState,
@@ -384,7 +395,7 @@ internal fun MineContent(
             // 资料 + 容量合并卡
             Card(modifier = panel) {
                 Card(
-                    modifier = Modifier.fillMaxWidth() ,
+                    modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.defaultColors(color = Color.Transparent),
                     onClick = onOpenAccount,
                     showIndication = true,
@@ -429,14 +440,17 @@ internal fun MineContent(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Spacer(Modifier.height(Space.xs))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                                verticalArrangement = Arrangement.spacedBy(Space.xxs),
+                            ) {
                                 if (profile?.isVip == true) {
                                     VipChip(if (profile.vipLevel <= 0 && !profile.isPermanentVip) "VIP" else profile.vipLabel)
                                     val expiry = profile.membershipExpiryText
                                     if (expiry.isNotEmpty()) {
-                                        Spacer(Modifier.width(Space.xs))
                                         Text(
                                             text = expiry,
+                                            overflow = TextOverflow.Ellipsis,
                                             fontSize = FontSize.caption,
                                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                             maxLines = 1,
@@ -507,7 +521,7 @@ internal fun MineContent(
                     text = "正在读取账号信息…",
                     fontSize = FontSize.sub,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = Space.sm),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
                 )
             }
 
