@@ -38,6 +38,64 @@ internal class LumenCacheTest {
         assertFalse(dir.exists())
     }
 
+    @Test fun restoredPostersBelongToTheSameSessionAndOriginalArtwork() = runBlocking {
+        val dir = temp.newFolder()
+        var active = true
+        val cache = LumenCache(dir) { active }
+        val missing = entry.copy(id = "other", item = entry.item.copy(posterPath = ""))
+        val paths = mapOf(entry.posterKey() to "/fallback.jpg", missing.posterKey() to "/found.jpg")
+        cache.savePosters(paths)
+        val restored = LumenCache(dir) { active }
+        assertEquals(paths, restored.posters())
+        assertTrue(LumenCache(temp.newFolder()) { true }.posters().isEmpty())
+        val newCover = entry.copy(item = entry.item.copy(posterPath = "p:new"))
+        val rematched = entry.copy(item = entry.item.copy(tmdbId = 8))
+        assertNull(restored.posters()[newCover.posterKey()])
+        assertNull(restored.posters()[rematched.posterKey()])
+        restored.savePosters(paths - entry.posterKey())
+        assertEquals(mapOf(missing.posterKey() to "/found.jpg"), cache.posters())
+        active = false
+        assertTrue(restored.posters().isEmpty())
+        LumenCache.discard(dir)
+        restored.savePosters(paths)
+        assertFalse(dir.exists())
+    }
+
+    @Test fun posterCacheIsBoundedAndIgnoresInvalidPathsAndCorruptFiles() = runBlocking {
+        val dir = temp.newFolder()
+        val cache = LumenCache(dir) { true }
+        val paths = linkedMapOf("tmdb:broken" to "../invalid", "tmdb:external" to "https://private.invalid/")
+        repeat(MAX_LUMEN_POSTERS + 1) { paths["tmdb:$it"] = "/poster$it.jpg" }
+        cache.savePosters(paths)
+        val restored = cache.posters()
+        assertEquals(MAX_LUMEN_POSTERS, restored.size)
+        assertFalse(restored.containsKey("tmdb:external"))
+        assertFalse(restored.containsKey("tmdb:broken"))
+        val file = dir.resolve("posters.json")
+        assertFalse(file.readText().contains("private.invalid"))
+        file.writeText("{")
+        assertTrue(cache.posters().isEmpty())
+        cache.savePosters(mapOf(entry.posterKey() to "/ok.jpg"))
+        assertEquals("/ok.jpg", cache.posters()[entry.posterKey()])
+    }
+
+    @Test fun indexFreshnessSurvivesRestartAndOnlyRevalidationExtendsIt() = runBlocking {
+        val dir = temp.newFolder()
+        val cache = LumenCache(dir) { true }
+        val checked = 1_800_000_000_000L
+        cache.saveIndex(LumenIndex(listOf(entry), "revision", false))
+        cache.markIndexChecked(checked)
+        val cold = LumenCache(dir) { true }
+        assertEquals("revision", cold.index(false)?.etag)
+        assertTrue(isLumenIndexFresh(cold.indexCheckedAt(), checked + 300_000L))
+        assertFalse(isLumenIndexFresh(cold.indexCheckedAt(), checked + 300_001L))
+        assertFalse(isLumenIndexFresh(cold.indexCheckedAt(), checked - 1))
+        assertFalse(isLumenIndexFresh(0, checked))
+        cold.markIndexChecked(checked + 360_000L)
+        assertTrue(isLumenIndexFresh(cache.indexCheckedAt(), checked + 400_000L))
+        assertEquals("revision", cache.index(false)?.etag)
+    }
+
     @Test fun cachedLabelsNeverSupplyPlaybackCredentialsOrSelectAReplacedFile() = runBlocking {
         val dir = temp.newFolder()
         val cache = LumenCache(dir) { true }

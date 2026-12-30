@@ -4,6 +4,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
+import okhttp3.CacheControl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.junit.Assert.*
@@ -41,7 +42,8 @@ class PosterCacheTest {
                     }
                 }
             }
-            val disk = PosterDisk(temp.newFolder(), OkHttpClient(), 2)
+            val directory = temp.newFolder()
+            var disk = PosterDisk(directory, OkHttpClient(), 2)
             val host = "http://127.0.0.1:${server.localPort}"
             fun fetch(path: String) {
                 disk.calls.newCall(Request.Builder().url(host + path).build()).execute().use {
@@ -50,6 +52,20 @@ class PosterCacheTest {
             }
             fetch("/poster")
             fetch("/banner")
+            disk.close()
+            disk = PosterDisk(directory, OkHttpClient(), 2)
+            // 模拟进程重启后只读预热，命中时读取原图，未命中时不允许访问服务器。
+            fun offline(path: String) = Request.Builder().url(host + path)
+                .cacheControl(CacheControl.FORCE_CACHE).build()
+            disk.calls.newCall(offline("/poster")).execute().use {
+                assertNotNull(it.cacheResponse)
+                assertNull(it.networkResponse)
+                assertArrayEquals(bytes, it.body!!.bytes())
+            }
+            disk.calls.newCall(offline("/missing")).execute().use {
+                assertEquals(504, it.code)
+                assertNull(it.networkResponse)
+            }
             fetch("/poster")
             assertEquals(2, requests.get())
             assertTrue(disk.size() > POSTER_MB)
@@ -68,6 +84,7 @@ class PosterCacheTest {
             fetch("/error")
             fetch("/error")
             assertEquals(7, requests.get())
+            disk.close()
             server.close()
             worker.join(1000)
         }

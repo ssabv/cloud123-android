@@ -3,8 +3,12 @@ package com.cloud123.app.data
 import android.content.Context
 import coil.ImageLoader
 import coil.memory.MemoryCache
+import coil.request.CachePolicy
+import coil.request.ImageRequest
+import coil.size.Scale
 import com.cloud123.app.AppGraph
 import com.cloud123.app.core.Http
+import java.io.Closeable
 import java.io.File
 import okhttp3.Cache
 import okhttp3.Call
@@ -18,7 +22,7 @@ internal const val POSTER_MB = 1024L * 1024
 internal fun posterLimitMb(input: String): Int? = input.toIntOrNull()?.takeIf { it in 1..MAX_POSTER_MB }
 
 /** 仅供公开海报与横幅。换上限时先关闭旧缓存，保留同一路径的 LRU 日志和有效图片。 */
-internal class PosterDisk(private val directory: File, private val http: OkHttpClient, initialMb: Int) {
+internal class PosterDisk(private val directory: File, private val http: OkHttpClient, initialMb: Int) : Closeable {
     private fun open(mb: Int): OkHttpClient {
         require(mb in 1..MAX_POSTER_MB)
         return http.newBuilder().cache(Cache(directory, mb * POSTER_MB))
@@ -41,7 +45,7 @@ internal class PosterDisk(private val directory: File, private val http: OkHttpC
     @Synchronized fun resize(mb: Int) {
         require(mb in 1..MAX_POSTER_MB)
         if (client.cache!!.maxSize() == mb * POSTER_MB) return
-        client.cache!!.close()
+        close()
         client = open(mb)
         client.cache!!.apply {
             initialize()
@@ -49,6 +53,7 @@ internal class PosterDisk(private val directory: File, private val http: OkHttpC
         }
     }
 
+    @Synchronized override fun close() = client.cache!!.close()
     @Synchronized fun size(): Long = client.cache!!.size()
     @Synchronized fun clear() = client.cache!!.evictAll()
     @Synchronized fun remove(url: String) {
@@ -75,6 +80,22 @@ internal object PosterCache {
             .diskCache(null)
             .callFactory(disk.calls)
             .build()
+    }
+
+    /** 只从共享磁盘缓存解码，不为尚未打开的光影阁发起下载。 */
+    suspend fun warmFromDisk(urls: List<String>) {
+        for (url in urls.distinct()) {
+            if (url.isBlank()) continue
+            val request = ImageRequest.Builder(context)
+                .data(url)
+                .memoryCacheKey(url)
+                .size(342, 513)
+                .scale(Scale.FILL)
+                .diskCachePolicy(CachePolicy.READ_ONLY)
+                .networkCachePolicy(CachePolicy.DISABLED)
+                .build()
+            loader.execute(request)
+        }
     }
 
     fun size(): Long = disk.size()

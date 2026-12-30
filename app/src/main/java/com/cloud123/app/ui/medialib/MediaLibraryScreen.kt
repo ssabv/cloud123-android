@@ -96,6 +96,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewModelScope
 import coil.compose.AsyncImage
 import com.cloud123.app.data.PosterCache
 import coil.request.CachePolicy
@@ -108,6 +109,8 @@ import com.cloud123.app.data.MediaLibraryScanner
 import com.cloud123.app.data.MediaLibraryStore
 import com.cloud123.app.data.PlaybackRecord
 import com.cloud123.app.data.TmdbApi
+import com.cloud123.app.data.lumen.lumenImage
+import com.cloud123.app.data.lumen.posterKey
 import com.cloud123.app.model.PanFile
 import com.cloud123.app.ui.files.AppSheet
 import com.cloud123.app.ui.theme.Control
@@ -137,7 +140,7 @@ internal data class ContinueItem(val item: LibraryItem, val record: PlaybackReco
 /** 播放器会移除主页组合，标签和索引随当前账号的 ViewModelStore 保留。 */
 internal class MediaLibraryTabs : ViewModel() {
     val filter = mutableStateOf("all")
-    val guangying = lazy { GuangyingState() }
+    val guangying = lazy { GuangyingState(viewModelScope) }
 }
 
 /**
@@ -307,6 +310,16 @@ internal fun MediaLibraryScreen(
             modifier = modifier,
         )
         return
+    }
+
+    // 只在媒体库可见、光影阁已授权时预读一次。切入海报墙时取消预解码，缺图由可见卡片加载。
+    LaunchedEffect(guangyingState.session) {
+        if (guangyingState.session?.isValid() != true || guangyingState.index != null) return@LaunchedEffect
+        guangyingState.restoreLocal()
+        val urls = guangyingState.index?.entries.orEmpty().take(12).map { entry ->
+            lumenImage(guangyingState.savedPoster(entry.posterKey()) ?: entry.item.posterPath, "w342")
+        }
+        PosterCache.warmFromDisk(urls)
     }
 
     detail?.let { item ->
@@ -593,13 +606,14 @@ private fun ContinueCard(row: ContinueItem, onClick: () -> Unit) {
 }
 
 @Composable
-private fun MediaPoster(url: String, title: String, onError: () -> Unit = {}) {
+private fun MediaPoster(url: String, title: String, onSuccess: () -> Unit = {}, onError: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val request = remember(context, url) {
         ImageRequest.Builder(context)
             .data(url)
             .memoryCacheKey(url)
+            .placeholderMemoryCacheKey(url)
             .memoryCachePolicy(CachePolicy.ENABLED)
             .diskCachePolicy(CachePolicy.ENABLED)
             .build()
@@ -610,6 +624,7 @@ private fun MediaPoster(url: String, title: String, onError: () -> Unit = {}) {
         contentDescription = title,
         contentScale = ContentScale.Crop,
         modifier = Modifier.fillMaxSize(),
+        onSuccess = { onSuccess() },
         onError = {
             // 200 错误页也可能已写盘，不能让解码失败的响应永久占用此 URL。
             if (it.result.throwable !is java.io.IOException && it.result.throwable !is coil.network.HttpException) {
@@ -624,6 +639,7 @@ private fun MediaPoster(url: String, title: String, onError: () -> Unit = {}) {
 internal fun PosterCard(
     item: LibraryItem,
     poster: String = TmdbApi.posterUrl(item.posterPath, "w342"),
+    onImageSuccess: () -> Unit = {},
     onImageError: () -> Unit = {},
     onClick: () -> Unit,
 ) {
@@ -641,7 +657,7 @@ internal fun PosterCard(
                 .libraryCover(item.key),
         ) {
             if (poster.isNotBlank()) {
-                MediaPoster(poster, item.title, onImageError)
+                MediaPoster(poster, item.title, onImageSuccess, onImageError)
             }
             if (item.rating > 0) {
                 Box(

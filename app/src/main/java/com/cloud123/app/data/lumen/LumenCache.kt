@@ -17,10 +17,30 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
 
+internal const val MAX_LUMEN_POSTERS = 2048
+
+internal fun isLumenIndexFresh(checkedAt: Long, now: Long): Boolean =
+    checkedAt > 0 && now - checkedAt in 0L..300_000L
+
+/** 原海报或匹配对象变更时，不能让上次补图覆盖新图片。 */
+internal fun LumenEntry.posterKey(): String {
+    val match = if (item.tmdbId > 0) item.tmdbId.toString() else "${item.title}:${item.year}"
+    return "tmdb:${id.length}:$id:${item.mediaType}:$match:${lumenImage(item.posterPath, "w342")}"
+}
+
+private fun Map<String, String>.validPosters(): Map<String, String> = entries.asSequence()
+    .filter { (key, path) ->
+        key.startsWith("tmdb:") && key.length <= 768 && path.length <= 256 &&
+            lumenImage(path, "w342").isNotBlank()
+    }
+    .take(MAX_LUMEN_POSTERS)
+    .associate { it.key to it.value }
+
 /** 只缓存解析过的展示数据。分享引用、原始响应和临时下载地址不进入缓存。 */
 @OptIn(ExperimentalSerializationApi::class)
 internal class LumenCache(private val directory: File, private val active: () -> Boolean) {
     private val indexFile = File(directory, "index.json")
+    private val postersFile = File(directory, "posters.json")
     private val entries = File(directory, "entries")
     private fun entryFile(id: String, kind: String) =
         File(entries, "${AccountStorageKeys.sessionFingerprint(id)}.$kind")
@@ -29,6 +49,19 @@ internal class LumenCache(private val directory: File, private val active: () ->
         read<LumenIndex>(indexFile)?.takeIf { it.guest == guest && it.entries.size <= 50_000 }
 
     suspend fun saveIndex(index: LumenIndex) = write(indexFile, index)
+
+    suspend fun indexCheckedAt(): Long = access { indexFile.lastModified() } ?: 0L
+
+    /** 304 只更新校验时间，避免重写整个片单。 */
+    suspend fun markIndexChecked(time: Long) = access { indexFile.setLastModified(time) }
+
+    suspend fun posters(): Map<String, String> = withContext(Dispatchers.IO) {
+        read<Map<String, String>>(postersFile).orEmpty().validPosters()
+    }
+
+    suspend fun savePosters(paths: Map<String, String>) = withContext(Dispatchers.IO) {
+        write(postersFile, paths.validPosters())
+    }
 
     suspend fun detail(id: String): LumenEntry? =
         read<LumenEntry>(entryFile(id, "detail"))?.takeIf { it.id == id && it.item.key == "lumen:$id" }
@@ -62,7 +95,7 @@ internal class LumenCache(private val directory: File, private val active: () ->
     private inline fun <reified T> readFile(file: File): T? {
         if (!file.isFile || file.length() !in 1..limit(file)) return null
         val data = file.inputStream().buffered().use { Json.decodeFromStream<T>(it) }
-        if (file != indexFile) file.setLastModified(System.currentTimeMillis())
+        if (file.parentFile == entries) file.setLastModified(System.currentTimeMillis())
         return data
     }
 
@@ -79,7 +112,7 @@ internal class LumenCache(private val directory: File, private val active: () ->
                 context.ensureActive()
                 if (!active() || temp.length() > limit(file)) return@access
                 Files.move(temp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-                if (file != indexFile) trimEntries()
+                if (file.parentFile == entries) trimEntries()
             } finally {
                 temp.delete()
             }
