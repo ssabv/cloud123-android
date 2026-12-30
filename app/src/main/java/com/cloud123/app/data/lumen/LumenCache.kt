@@ -45,8 +45,15 @@ internal class LumenCache(private val directory: File, private val active: () ->
     private fun entryFile(id: String, kind: String) =
         File(entries, "${AccountStorageKeys.sessionFingerprint(id)}.$kind")
 
-    suspend fun index(guest: Boolean): LumenIndex? =
-        read<LumenIndex>(indexFile)?.takeIf { it.guest == guest && it.entries.size <= 50_000 }
+    // 本地 JSON 即使可解析，也要满足和在线列表相同的唯一键约束，否则 Compose 会崩溃。
+    suspend fun index(guest: Boolean): LumenIndex? = access {
+        val index = readFile<LumenIndex>(indexFile) ?: return@access null
+        val seen = hashSetOf<String>()
+        index.takeIf {
+            it.guest == guest && it.entries.size <= 50_000 &&
+                it.entries.all { row -> row.id.isNotBlank() && row.item.key == "lumen:${row.id}" && seen.add(row.id) }
+        }
+    }
 
     suspend fun saveIndex(index: LumenIndex) = write(indexFile, index)
 
@@ -68,8 +75,12 @@ internal class LumenCache(private val directory: File, private val active: () ->
 
     suspend fun saveDetail(entry: LumenEntry) = write(entryFile(entry.id, "detail"), entry)
 
-    suspend fun episodes(id: String): List<LibraryFile> =
-        read<List<LibraryFile>>(entryFile(id, "episodes")).orEmpty()
+    suspend fun episodes(id: String): List<LibraryFile> = access {
+        val seen = hashSetOf<String>()
+        readFile<List<LibraryFile>>(entryFile(id, "episodes"))?.takeIf { rows ->
+            rows.all { it.id.isNotBlank() && seen.add(it.id) }
+        }
+    }.orEmpty()
 
     suspend fun saveEpisodes(selection: LumenSelection) {
         withContext(Dispatchers.IO) {

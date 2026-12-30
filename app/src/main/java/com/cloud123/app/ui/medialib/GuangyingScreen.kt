@@ -479,11 +479,11 @@ private fun GuangyingPoster(entry: LumenEntry, state: GuangyingState, tmdbKey: S
     val shown = replacement?.let { lumenImage(it, "w342") } ?: poster
     PosterCard(item, shown, onImageSuccess = {
         state.updatePoster(cache, lookupKey, replacement)
-    }, onImageError = {
+    }, onImageError = { invalid ->
         val saved = state.savedPoster(lookupKey)
         failures.record(shown)
         if (replacement == null) poster = "" else {
-            if (saved == replacement) state.updatePoster(cache, lookupKey, null)
+            if (invalid && saved == replacement) state.updatePoster(cache, lookupKey, null)
             else failures.record(lookupKey)
             fallback = null
         }

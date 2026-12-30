@@ -69,11 +69,25 @@ class PosterCacheTest {
             fetch("/poster")
             assertEquals(2, requests.get())
             assertTrue(disk.size() > POSTER_MB)
+            // 调整前已经构造、调整后才获准执行的请求仍然可以读取缓存。
+            val queued = disk.calls.newCall(offline("/poster"))
             disk.resize(1)
+            queued.execute().use {
+                assertNotNull(it.cacheResponse)
+                assertArrayEquals(bytes, it.body!!.bytes())
+            }
             assertTrue(disk.size() in 1L..POSTER_MB)
             fetch("/poster")
             assertEquals(2, requests.get())
-            fetch("/banner")
+            disk.resize(2)
+            disk.calls.newCall(Request.Builder().url("$host/banner").build()).execute().use {
+                // 已收到响应头、尚未读完图片，此时缩容不能打断写入或使用旧上限。
+                disk.resize(1)
+                assertArrayEquals(bytes, it.body!!.bytes())
+            }
+            disk.calls.newCall(offline("/poster")).execute().use { assertEquals(504, it.code) }
+            disk.calls.newCall(offline("/banner")).execute().use { assertEquals(200, it.code) }
+            assertTrue(disk.size() in 1L..POSTER_MB)
             assertEquals(3, requests.get())
             disk.resize(3)
             disk.clear()

@@ -605,8 +605,15 @@ private fun ContinueCard(row: ContinueItem, onClick: () -> Unit) {
     }
 }
 
+/** 断网、超时、限流和服务端临时故障不能证明上次成功的图片已失效。 */
+internal fun isPosterInvalid(error: Throwable): Boolean = when (error) {
+    is coil.network.HttpException -> error.response.code == 404 || error.response.code == 410
+    is java.io.IOException, is kotlinx.coroutines.CancellationException -> false
+    else -> true
+}
+
 @Composable
-private fun MediaPoster(url: String, title: String, onSuccess: () -> Unit = {}, onError: () -> Unit = {}) {
+private fun MediaPoster(url: String, title: String, onSuccess: () -> Unit = {}, onError: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val request = remember(context, url) {
@@ -627,10 +634,11 @@ private fun MediaPoster(url: String, title: String, onSuccess: () -> Unit = {}, 
         onSuccess = { onSuccess() },
         onError = {
             // 200 错误页也可能已写盘，不能让解码失败的响应永久占用此 URL。
-            if (it.result.throwable !is java.io.IOException && it.result.throwable !is coil.network.HttpException) {
+            val invalid = isPosterInvalid(it.result.throwable)
+            if (invalid && it.result.throwable !is coil.network.HttpException) {
                 scope.launch(Dispatchers.IO) { runCatching { PosterCache.remove(url) } }
             }
-            onError()
+            onError(invalid)
         },
     )
 }
@@ -640,7 +648,7 @@ internal fun PosterCard(
     item: LibraryItem,
     poster: String = TmdbApi.posterUrl(item.posterPath, "w342"),
     onImageSuccess: () -> Unit = {},
-    onImageError: () -> Unit = {},
+    onImageError: (Boolean) -> Unit = {},
     onClick: () -> Unit,
 ) {
     Card(

@@ -115,6 +115,11 @@ internal class LumenCacheTest {
     @Test fun damagedDataIsAMissAndCanBeReplaced() = runBlocking {
         val dir = temp.newFolder()
         val cache = LumenCache(dir) { true }
+        cache.saveIndex(LumenIndex(listOf(entry, entry), "duplicate", false))
+        assertNull(cache.index(false))
+        val row = LibraryFile("1", "S01E01.mkv", "", "", 42, 1, 1)
+        cache.saveEpisodes(LumenSelection(entry, SharedLinkRef("key", ""), listOf(row, row), emptyList()))
+        assertTrue(cache.episodes(entry.id).isEmpty())
         cache.saveIndex(LumenIndex(listOf(entry), "old", false))
         dir.resolve("index.json").writeText("{")
         assertNull(cache.index(false))
