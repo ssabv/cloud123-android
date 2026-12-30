@@ -25,49 +25,62 @@ internal class UpdateCache(
 
     fun onStartup() {
         scope.launch {
-            if (sweep()) scheduleExpiry()
+            // 重启不延长安装器的读取时间。多个安装包按各自的到期时间回收。
+            while (true) {
+                val remaining = sweep() ?: break
+                delay(remaining)
+            }
         }
     }
 
-    /** 同一进程从下载、校验到唤起安装器串行执行，启动清理不能误删正在写入的文件。 */
-    suspend fun stage(install: suspend (File) -> Boolean) = lock.withLock {
-        val file = File(directory, "$prefix${UUID.randomUUID()}.apk")
-        var installerNeedsFile = false
+    /** 下载和启动清理互斥。仅在安装器需要私有文件时，才将暂存包改名并开始计时。 */
+    suspend fun stage(
+        install: suspend (destination: File, prepareForInstaller: suspend () -> File) -> Unit,
+    ) = lock.withLock {
+        val id = UUID.randomUUID()
+        val download = File(directory, "download-$id.apk")
+        val installer = File(directory, "$prefix$id.apk")
+        var started = false
         try {
-            installerNeedsFile = install(file)
+            install(download) {
+                withContext(Dispatchers.IO) {
+                    check(download.renameTo(installer)) { "无法准备安装包" }
+                    installer.setLastModified(now())
+                    installer
+                }
+            }
+            started = true
         } finally {
-            withContext(NonCancellable + Dispatchers.IO) {
-                if (installerNeedsFile) {
-                    file.setLastModified(now())
-                    scheduleExpiry()
-                } else {
-                    file.delete()
+            withContext<Unit>(NonCancellable + Dispatchers.IO) {
+                download.delete()
+                if (!started) {
+                    installer.delete()
+                } else if (installer.exists()) {
+                    scope.launch {
+                        delay(INSTALL_GRACE_MS)
+                        installer.delete()
+                    }
                 }
             }
         }
     }
 
-    private fun scheduleExpiry() {
-        scope.launch {
-            delay(INSTALL_GRACE_MS)
-            sweep()
-        }
-    }
-
-    /** 只有安装器直接使用私有文件时留出读取时间。升级后启动会直接移除旧版本的暂存文件。 */
-    suspend fun sweep(): Boolean = withContext(Dispatchers.IO) {
+    /** 返回最早到期的安装包还需保留的毫秒数，没有待清理的文件时返回 null。 */
+    suspend fun sweep(): Long? = withContext(Dispatchers.IO) {
         lock.withLock {
-            var pending = false
+            val current = now()
+            var nextExpiry: Long? = null
             for (file in directory.listFiles().orEmpty()) {
                 if (!file.isFile) continue
                 val apk = file.extension.equals("apk", ignoreCase = true)
-                if (apk && file.name.startsWith(prefix) && now() - file.lastModified() in 0L until INSTALL_GRACE_MS) {
-                    pending = true
+                val age = current - file.lastModified()
+                if (apk && file.name.startsWith(prefix) && age in 0L until INSTALL_GRACE_MS) {
+                    nextExpiry = minOf(nextExpiry ?: INSTALL_GRACE_MS, INSTALL_GRACE_MS - age)
                 } else if (apk || file.extension == "part") {
                     file.delete()
                 }
             }
-            pending
+            nextExpiry
         }
     }
 

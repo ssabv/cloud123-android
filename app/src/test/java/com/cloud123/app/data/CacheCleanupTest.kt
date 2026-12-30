@@ -4,6 +4,8 @@ import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -59,7 +61,7 @@ class CacheCleanupTest {
             parentFile!!.mkdirs()
             writeText("public")
         }
-        assertFalse(UpdateCache(root, 2).sweep())
+        assertNull(UpdateCache(root, 2).sweep())
         assertFalse(old.exists())
         assertFalse(part.exists())
         assertTrue(note.exists())
@@ -72,14 +74,14 @@ class CacheCleanupTest {
         for (status in listOf("export", "cancel", "error")) {
             lateinit var file: File
             val result = runCatching {
-                cache.stage {
-                    file = it
-                    it.parentFile!!.mkdirs()
-                    it.writeText("apk")
+                cache.stage { destination, _ ->
+                    file = destination
+                    destination.parentFile!!.mkdirs()
+                    destination.writeText("apk")
                     when (status) {
                         "cancel" -> throw CancellationException()
                         "error" -> error("failed")
-                        else -> false
+                        else -> Unit
                     }
                 }
             }
@@ -88,28 +90,80 @@ class CacheCleanupTest {
         }
     }
 
+    @Test fun interruptedExportIsNotMistakenForAnInstallerHandoff() = runBlocking {
+        val root = temp.newFolder()
+        val cache = UpdateCache(root, 1)
+        lateinit var interrupted: File
+        cache.stage { destination, _ ->
+            destination.parentFile!!.mkdirs()
+            destination.writeText("apk")
+            interrupted = destination
+        }
+        // 模拟进程在下载后、唤起安装器前退出，留下相同路径的暂存文件。
+        interrupted.writeText("apk")
+        assertNull(UpdateCache(root, 1).sweep())
+        assertFalse(interrupted.exists())
+    }
+
+    @Test fun failedInstallerLaunchDeletesPreparedCopy() = runBlocking {
+        val cache = UpdateCache(temp.newFolder(), 1)
+        lateinit var prepared: File
+        val result = runCatching {
+            cache.stage { destination, prepareForInstaller ->
+                destination.parentFile!!.mkdirs()
+                destination.writeText("apk")
+                prepared = prepareForInstaller()
+                assertEquals("apk", prepared.readText())
+                assertFalse(destination.exists())
+                error("installer unavailable")
+            }
+        }
+        assertEquals("installer unavailable", result.exceptionOrNull()?.message)
+        assertFalse(prepared.exists())
+    }
+
+    @Test fun cancelledInstallerHandoffRemovesPrivateFile() = runBlocking {
+        val cache = UpdateCache(temp.newFolder(), 1)
+        val prepared = CompletableDeferred<File>()
+        val task = launch {
+            cache.stage { destination, prepareForInstaller ->
+                destination.parentFile!!.mkdirs()
+                destination.writeText("apk")
+                prepared.complete(prepareForInstaller())
+                awaitCancellation()
+            }
+        }
+        val file = prepared.await()
+        assertTrue(file.exists())
+        task.cancelAndJoin()
+        assertFalse(file.exists())
+    }
+
     @Test fun installerFallbackSurvivesRestartUntilTimeoutOrUpgrade() = runBlocking {
         val root = temp.newFolder()
-        var now = System.currentTimeMillis()
+        var now = 1_800_000_000_000L
         val cache = UpdateCache(root, 1) { now }
         suspend fun handoff(): File {
             lateinit var apk: File
-            cache.stage {
-                apk = it
-                it.parentFile!!.mkdirs()
-                it.writeText("installer")
-                true
+            cache.stage { destination, prepareForInstaller ->
+                destination.parentFile!!.mkdirs()
+                destination.writeText("installer")
+                apk = prepareForInstaller()
             }
             return apk
         }
         val first = handoff()
-        assertTrue(UpdateCache(root, 1) { now }.sweep())
-        assertTrue(first.exists())
-        now += UpdateCache.INSTALL_GRACE_MS
-        assertFalse(cache.sweep())
-        assertFalse(first.exists())
+        now += UpdateCache.INSTALL_GRACE_MS - 60_000L
         val second = handoff()
-        assertFalse(UpdateCache(root, 2) { now }.sweep())
+        val restarted = UpdateCache(root, 1) { now }
+        assertEquals(60_000L, restarted.sweep())
+        assertTrue(first.exists())
+        assertTrue(second.exists())
+        now += 60_000L
+        assertEquals(UpdateCache.INSTALL_GRACE_MS - 60_000L, restarted.sweep())
+        assertFalse(first.exists())
+        assertTrue(second.exists())
+        assertNull(UpdateCache(root, 2) { now }.sweep())
         assertFalse(second.exists())
     }
 
@@ -118,13 +172,12 @@ class CacheCleanupTest {
         val active = CompletableDeferred<File>()
         val finish = CompletableDeferred<Unit>()
         val download = launch {
-            cache.stage {
-                it.parentFile!!.mkdirs()
-                val part = it.parentFile!!.resolve(".pending.part").apply { writeText("partial") }
+            cache.stage { destination, _ ->
+                destination.parentFile!!.mkdirs()
+                val part = destination.parentFile!!.resolve(".pending.part").apply { writeText("partial") }
                 active.complete(part)
                 finish.await()
                 assertTrue(part.exists())
-                false
             }
         }
         val part = active.await()

@@ -176,7 +176,7 @@ fun SettingsScreen(
             updateError = ""
             scope.launch {
                 try {
-                    AppGraph.updateCache.stage { destination ->
+                    AppGraph.updateCache.stage { destination, prepareForInstaller ->
                         val file = updateRepository.download(update, updateSources, destination) { downloaded, total ->
                             downloadProgress.value = DownloadProgress(downloaded, total)
                         }
@@ -186,7 +186,6 @@ fun SettingsScreen(
                         }
                         // 给了所有文件权限时 export 返回 file://，直接塞进 Intent 会 FileUriExposedException；
                         // 必须经 FileProvider 转 content:// 再授权给安装器，转换失败回退缓存里的更新包。
-                        var fromCache = false
                         val installUri = if (uri.scheme == "file") {
                             runCatching {
                                 androidx.core.content.FileProvider.getUriForFile(
@@ -195,11 +194,10 @@ fun SettingsScreen(
                                     File(uri.path.orEmpty()),
                                 )
                             }.getOrElse {
-                                fromCache = true
                                 androidx.core.content.FileProvider.getUriForFile(
                                     context,
                                     context.packageName + ".fileprovider",
-                                    file,
+                                    prepareForInstaller(),
                                 )
                             }
                         } else {
@@ -215,7 +213,6 @@ fun SettingsScreen(
                             addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
                         context.startActivity(chooser)
-                        fromCache
                     }
                     availableUpdate = null
                 } catch (cancel: kotlinx.coroutines.CancellationException) {
