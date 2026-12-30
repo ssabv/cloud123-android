@@ -2,6 +2,8 @@ package com.cloud123.app.ui.medialib
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,10 +26,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.cloud123.app.AppGraph
@@ -50,6 +54,10 @@ import com.cloud123.app.data.SharedLinkRef
 import com.cloud123.app.data.lumen.LumenAccess
 import com.cloud123.app.data.lumen.LumenPlaylist
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import com.cloud123.app.ui.components.NoticeAction
+import com.cloud123.app.ui.components.FormError
+import com.cloud123.app.ui.components.ActionStyle
+import com.cloud123.app.ui.components.ActionButton
 import com.cloud123.app.ui.components.CollectionError
 import com.cloud123.app.ui.components.CollectionNotice
 import com.cloud123.app.ui.components.noticeViewport
@@ -68,6 +76,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
@@ -340,7 +349,7 @@ internal fun GuangyingScreen(
                     title = "没有匹配的影片",
                     modifier = viewport.noticeViewport(),
                 ) {
-                    TextButton("清除关键词", onClick = { state.query = "" })
+                    NoticeAction("清除关键词") { state.query = "" }
                 }
                 else -> CollectionNotice(
                     icon = MiuixSymbols.video,
@@ -368,47 +377,55 @@ private fun GuangyingLogin(state: GuangyingState, bottomClearance: Dp) {
     var busy by remember { mutableStateOf(false) }
     var guestConsentOpen by remember { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(Space.lg).padding(bottom = bottomClearance),
-        verticalArrangement = Arrangement.spacedBy(Space.md),
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+            .padding(horizontal = Space.md, vertical = Space.sm).padding(bottom = bottomClearance),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("登录光影阁", fontSize = FontSize.title, fontWeight = FontWeight.Bold)
-        Text(
-            "请使用光影阁口令登录。口令只用于本次登录，请勿输入云盘密码或登录令牌。",
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = FontSize.sub,
-        )
-        TextField(
-            value = input, onValueChange = { if (!busy && it.length <= 4096) input = it },
-            label = "光影阁口令", singleLine = true,
-            modifier = Modifier.fillMaxWidth(), visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        )
-        if (state.error.isNotBlank()) PageMessage(state.error)
-        TextButton(
-            text = if (busy) "登录中…" else "登录并加载海报墙",
-            modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColorsPrimary(),
-            enabled = !busy && input.isNotBlank(),
-            onClick = {
-                if (!busy) {
-                    busy = true
-                    state.error = ""
-                    scope.launch {
-                        try {
-                            val next = state.api.login(input.trim())
-                            input = ""
-                            state.changeSession(next)
-                        } catch (e: Exception) {
-                            state.error = state.failure(e, "登录失败，请检查网络和登录信息")
-                        } finally { busy = false }
-                    }
-                }
-            },
-        )
-        TextButton(
-            text = "使用 123 登录令牌验证（游客模式）",
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !busy,
-            onClick = { state.error = ""; guestConsentOpen = true },
-        )
+        Card(modifier = Modifier.widthIn(max = 448.dp).fillMaxWidth(), insideMargin = PaddingValues(Space.md)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                Text("登录光影阁", fontSize = FontSize.heading, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "口令仅用于本次登录。请勿输入云盘密码或登录令牌。",
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    fontSize = FontSize.sub,
+                    lineHeight = 20.sp,
+                )
+                TextField(
+                    value = input, onValueChange = { if (!busy && it.length <= 4096) input = it },
+                    label = "光影阁口令", singleLine = true, useLabelAsPlaceholder = true,
+                    modifier = Modifier.fillMaxWidth(), visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                )
+                if (state.error.isNotBlank()) FormError(state.error)
+                ActionButton(
+                    text = if (busy) "登录中…" else "登录并加载海报墙",
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy && input.isNotBlank(),
+                    onClick = {
+                        if (!busy) {
+                            busy = true
+                            state.error = ""
+                            scope.launch {
+                                try {
+                                    val next = state.api.login(input.trim())
+                                    input = ""
+                                    state.changeSession(next)
+                                } catch (e: Exception) {
+                                    state.error = state.failure(e, "登录失败，请检查网络和登录信息")
+                                } finally { busy = false }
+                            }
+                        }
+                    },
+                )
+                ActionButton(
+                    text = "游客模式（使用 123 登录令牌验证）",
+                    modifier = Modifier.fillMaxWidth(),
+                    style = ActionStyle.Secondary,
+                    enabled = !busy,
+                    onClick = { state.error = ""; guestConsentOpen = true },
+                )
+            }
+        }
     }
     if (guestConsentOpen) {
         OverlayDialog(

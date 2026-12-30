@@ -46,6 +46,7 @@ import com.cloud123.app.data.TrashSort
 import com.cloud123.app.data.VerifyApi
 import com.cloud123.app.model.Crumb
 import com.cloud123.app.model.PanFile
+import com.cloud123.app.ui.components.NoticeAction
 import com.cloud123.app.ui.components.CloudSearch
 import com.cloud123.app.ui.components.CollectionError
 import com.cloud123.app.ui.components.CollectionNotice
@@ -157,6 +158,7 @@ fun TrashScreen(onClose: () -> Unit) {
                     listState = listState,
                     onReload = vm::reload,
                     onMore = vm::loadMore,
+                    onClearFilter = { vm.setFilter("") },
                     onItem = { item = it },
                     onRestore = { vm.prepare(TrashAction.Restore(listOf(it))) },
                     onToggle = vm::toggleSelection,
@@ -245,6 +247,7 @@ private fun TrashList(
     listState: LazyListState,
     onReload: () -> Unit,
     onMore: () -> Unit,
+    onClearFilter: () -> Unit,
     onItem: (PanFile) -> Unit,
     onRestore: (PanFile) -> Unit,
     onToggle: (PanFile) -> Unit,
@@ -269,6 +272,13 @@ private fun TrashList(
                 title = "回收站是空的",
                 modifier = viewport,
             )
+            state.next == null && state.filter.isNotBlank() -> CollectionNotice(
+                icon = MiuixSymbols.search,
+                title = "没有匹配的文件",
+                modifier = viewport,
+            ) {
+                NoticeAction("清空搜索", onClearFilter)
+            }
             state.error.isEmpty() -> Column(
                 modifier = viewport,
                 horizontalAlignment = Alignment.CenterHorizontally,

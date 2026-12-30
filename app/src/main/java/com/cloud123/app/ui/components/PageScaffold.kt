@@ -1,7 +1,9 @@
 package com.cloud123.app.ui.components
 
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.imePadding
 
+import com.cloud123.app.ui.theme.Control
 import com.cloud123.app.ui.theme.MiuixSymbols
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
@@ -98,7 +100,7 @@ internal fun PageScaffold(
     }
 }
 
-/** GlassIconButton has no enabled argument in rc06. Use a non-clickable Miuix button when busy. */
+/** GlassIconButton has no enabled argument. Use a non-clickable Miuix button when busy. */
 @Composable
 internal fun PageIconButton(
     onClick: () -> Unit,
@@ -107,9 +109,9 @@ internal fun PageIconButton(
     content: @Composable () -> Unit,
 ) {
     if (enabled && LocalAppearance.current.header == HeaderStyle.GLASS) {
-        GlassIconButton(onClick = onClick, modifier = modifier, content = content)
+        GlassIconButton(onClick = onClick, modifier = modifier, size = Control.touch, content = content)
     } else {
-        IconButton(onClick = onClick, modifier = modifier, enabled = enabled, content = content)
+        IconButton(onClick = onClick, modifier = modifier.size(Control.touch), enabled = enabled, content = content)
     }
 }
 

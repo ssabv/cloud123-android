@@ -15,7 +15,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Clear
 import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.Download
 import top.yukonga.miuix.kmp.icon.symbol.Lock
-import top.yukonga.miuix.kmp.icon.symbol.Power
+import top.yukonga.miuix.kmp.icon.symbol.PowerBold
 import top.yukonga.miuix.kmp.icon.symbol.Theme
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.basic.Text
@@ -101,7 +101,7 @@ import top.yukonga.miuix.kmp.icon.symbol.BookCourseSchedule
 import top.yukonga.miuix.kmp.icon.symbol.GridView
 import top.yukonga.miuix.kmp.icon.symbol.IdCard
 import top.yukonga.miuix.kmp.icon.symbol.Link
-import top.yukonga.miuix.kmp.icon.symbol.Security2
+import top.yukonga.miuix.kmp.icon.symbol.SecurityCheck
 
 @Composable
 fun SettingsScreen(
@@ -263,7 +263,7 @@ fun SettingsScreen(
     if (configuring) {
         var input by remember { mutableStateOf(limit.toString()) }
         val mb = posterLimitMb(input)
-        OverlayDialog(show = true, title = "全局海报缓存上限", onDismissRequest = { configuring = false }) {
+        OverlayDialog(show = true, title = "海报缓存上限", onDismissRequest = { configuring = false }) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
                 Text("媒体库、光影阁和媒体整理共用这部分磁盘空间。超过上限时优先清理最久未使用的海报和横幅。")
                 TextField(
@@ -363,7 +363,7 @@ internal fun SettingsContent(
                 PreferenceEntry(MiuixIcons.Symbol.Backup, "备份与还原", onClick = onOpenBackup)
             }
             PreferenceGroup("图片缓存") {
-                PreferenceEntry(MiuixIcons.Symbol.GridView, "全局海报缓存上限", "$posterLimit MB", onClick = configurePosters)
+                PreferenceEntry(MiuixIcons.Symbol.GridView, "海报缓存上限", "$posterLimit MB", onClick = configurePosters)
                 BasicComponent(
                     title = "清空海报缓存",
                     enabled = !clearing,
@@ -390,13 +390,13 @@ internal fun SettingsContent(
                     title = "退出登录",
                     onClick = onConfirmLogout,
                     titleColor = BasicComponentDefaults.titleColor(MiuixTheme.colorScheme.error),
-                    startAction = { PreferenceIcon(MiuixIcons.Symbol.Power, MiuixTheme.colorScheme.error) },
+                    startAction = { PreferenceIcon(MiuixIcons.Symbol.PowerBold, MiuixTheme.colorScheme.error) },
                 )
             }
             PreferenceGroup("关于") {
                 PreferenceEntry(MiuixIcons.Symbol.GridView, "应用", "123云盘 · 第三方客户端")
-                PreferenceEntry(MiuixIcons.Symbol.IdCard, "身份", "非官方，与官方无关联")
-                PreferenceEntry(MiuixIcons.Symbol.Security2, "隐私说明", onClick = onOpenPrivacy)
+                PreferenceEntry(MiuixIcons.Symbol.IdCard, "身份", "独立开发，与官方无关联")
+                PreferenceEntry(MiuixIcons.Symbol.SecurityCheck, "隐私说明", onClick = onOpenPrivacy)
                 PreferenceEntry(MiuixIcons.Symbol.BookCourseSchedule, "第三方许可", onClick = onOpenLicenses)
                 PreferenceEntry(MiuixIcons.Symbol.Info, "版本", BuildConfig.VERSION_NAME)
                 val context = LocalContext.current

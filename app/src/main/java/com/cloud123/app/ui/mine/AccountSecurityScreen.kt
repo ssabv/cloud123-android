@@ -1,5 +1,7 @@
 package com.cloud123.app.ui.mine
 
+import com.cloud123.app.ui.components.noticeViewport
+import com.cloud123.app.ui.components.CollectionError
 import com.cloud123.app.ui.components.PreferenceIcon
 import com.cloud123.app.ui.components.PreferenceEntry
 import com.cloud123.app.ui.components.PreferenceGroup
@@ -10,7 +12,7 @@ import top.yukonga.miuix.kmp.icon.symbol.IdCard
 import top.yukonga.miuix.kmp.icon.symbol.Lock
 import top.yukonga.miuix.kmp.icon.symbol.Phone
 import top.yukonga.miuix.kmp.icon.symbol.Contacts
-import top.yukonga.miuix.kmp.icon.symbol.Security2
+import top.yukonga.miuix.kmp.icon.symbol.SecurityCheck
 import com.cloud123.app.ui.components.PageMessage
 import com.cloud123.app.ui.components.LogoutDialog
 import androidx.compose.ui.graphics.Color
@@ -420,13 +422,13 @@ internal fun PersonalInfoContent(
         PageScaffold(
             title = "个人信息",
             onBack = onClose,
-            scrollState = rememberScrollState(),
+            scrollState = if (profile != null) rememberScrollState() else null,
             modifier = Modifier.navigationBarsPadding().imePadding(),
         ) {
 
             when {
                 state.loading && profile == null -> Box(
-                    Modifier.fillMaxWidth().height(240.dp),
+                    Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
                     CircularProgressIndicator(
@@ -435,25 +437,12 @@ internal fun PersonalInfoContent(
                     )
                 }
 
-                profile == null -> Column(
-                    Modifier.fillMaxWidth().padding(Space.xl),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(state.error.ifEmpty { "加载失败" }, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = FontSize.sub)
-                    Spacer(Modifier.height(Space.md))
-                    TextButton(
-                        text = "重试",
-                        onClick = onReload,
-                        colors = ButtonDefaults.textButtonColors(
-                            color = Color.Transparent,
-                            textColor = MiuixTheme.colorScheme.primary,
-                            disabledColor = Color.Transparent,
-                        ),
-                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        minWidth = 0.dp,
-                        minHeight = Control.touch,
-                    )
-                }
+                profile == null -> CollectionError(
+                    title = "个人信息加载失败",
+                    message = state.error,
+                    modifier = Modifier.noticeViewport(),
+                    onRetry = onReload,
+                )
 
                 else -> Column(Modifier.fillMaxWidth()) {
                     PreferenceGroup("账号资料") {
@@ -533,7 +522,7 @@ internal fun PersonalInfoContent(
 
                     PreferenceGroup("身份信息") {
                         PreferenceEntry(
-                            symbol = MiuixIcons.Symbol.Security2,
+                            symbol = MiuixIcons.Symbol.SecurityCheck,
                             title = "实名认证",
                             value = if (profile.authentication) "已认证" else "未认证",
                             onClick = onIdentity,

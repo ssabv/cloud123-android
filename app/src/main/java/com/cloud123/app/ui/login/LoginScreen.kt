@@ -7,12 +7,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -36,15 +34,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -58,6 +52,9 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.cloud123.app.AppGraph
 import com.cloud123.app.R
+import com.cloud123.app.ui.components.ActionButton
+import com.cloud123.app.ui.components.ActionStyle
+import com.cloud123.app.ui.components.FormError
 import com.cloud123.app.ui.components.PublicDisclosureDialog
 import com.cloud123.app.ui.components.PublicDisclosureDocument
 import com.cloud123.app.ui.components.SafetyVerifyConfig
@@ -67,13 +64,11 @@ import com.cloud123.app.ui.theme.FontSize
 import com.cloud123.app.ui.theme.MiuixSymbols
 import com.cloud123.app.ui.theme.Radius
 import com.cloud123.app.ui.theme.Space
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -235,7 +230,7 @@ internal fun LoginContent(
                 textAlign = TextAlign.Center,
                 color = colors.onSurfaceVariantSummary,
             )
-            Spacer(Modifier.height(if (compact) Space.md else Space.xxl))
+            Spacer(Modifier.height(if (compact) Space.md else Space.xl))
             Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(inset)) {
                 Column(verticalArrangement = Arrangement.spacedBy(if (compact) Space.sm else Space.md)) {
                     // Keep the same editable field and its contents when changing the keyboard.
@@ -271,53 +266,30 @@ internal fun LoginContent(
                         onImeAction = submit,
                     )
 
-                    if (errorText.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth()
-                                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
-                                .background(colors.error.copy(alpha = 0.12f), RoundedCornerShape(Radius.sm))
-                                .padding(horizontal = Space.sm, vertical = Space.xs),
-                            horizontalArrangement = Arrangement.spacedBy(Space.xs),
-                        ) {
-                            Icon(
-                                MiuixSymbols.error1, null, Modifier.padding(top = Space.xxxs).size(Control.iconSm),
-                                tint = colors.error,
-                            )
-                            Text(errorText, fontSize = FontSize.sub, lineHeight = 20.sp, color = colors.error)
-                        }
-                    }
+                    if (errorText.isNotEmpty()) FormError(errorText)
 
-                    TextButton(
+                    ActionButton(
                         text = if (busy) "登录中…" else "登录",
-                        modifier = Modifier.fillMaxWidth().heightIn(min = Control.loginControlHeight),
                         onClick = submit,
                         enabled = enabled,
-                        colors = ButtonDefaults.textButtonColors(
-                            color = colors.primary,
-                            textColor = colors.onPrimary,
-                            disabledColor = lerp(colors.background, colors.primary, 0.14f),
-                            disabledTextColor = colors.onSurfaceVariantSummary,
-                        ),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
             Spacer(Modifier.height(if (compact) Space.xs else Space.sm))
-            TextButton(
+            ActionButton(
                 text = "查看隐私说明",
                 onClick = {
                     focus.clearFocus()
                     keyboard?.hide()
                     onOpenPrivacy()
                 },
-                colors = ButtonDefaults.textButtonColors(color = Color.Transparent, textColor = colors.primary),
-                insideMargin = PaddingValues(horizontal = Space.sm, vertical = Space.xs),
-                minWidth = 0.dp,
-                minHeight = Control.touch,
+                style = ActionStyle.Text,
             )
             Text(
                 text = "密码仅用于云盘登录验证，不保存到本机。\n登录令牌保存在应用私有存储中。",
                 fontSize = FontSize.caption,
-                lineHeight = 16.sp,
+                lineHeight = 18.sp,
                 color = colors.onSurfaceVariantSummary,
                 textAlign = TextAlign.Center,
             )

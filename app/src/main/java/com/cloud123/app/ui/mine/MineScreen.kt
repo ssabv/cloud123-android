@@ -1,5 +1,7 @@
 package com.cloud123.app.ui.mine
 
+import com.cloud123.app.ui.components.ActionStyle
+import com.cloud123.app.ui.components.ActionButton
 import com.cloud123.app.ui.components.PageIconButton
 import com.cloud123.app.ui.components.PreferenceGroup
 import com.cloud123.app.ui.components.PreferenceEntry
@@ -13,7 +15,6 @@ import top.yukonga.miuix.kmp.icon.symbol.Delete
 import top.yukonga.miuix.kmp.icon.symbol.Favorites
 import top.yukonga.miuix.kmp.icon.symbol.Folder
 import top.yukonga.miuix.kmp.icon.symbol.MoreConnections
-import top.yukonga.miuix.kmp.icon.symbol.Music2
 import top.yukonga.miuix.kmp.icon.symbol.Play
 import top.yukonga.miuix.kmp.icon.symbol.Rocket
 import top.yukonga.miuix.kmp.icon.symbol.Settings
@@ -30,7 +31,6 @@ import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
@@ -99,9 +99,9 @@ import com.cloud123.app.ui.theme.Space
 import kotlinx.coroutines.delay
 import java.util.Locale
 import top.yukonga.miuix.kmp.icon.symbol.Community
-import top.yukonga.miuix.kmp.icon.symbol.Music1
+import top.yukonga.miuix.kmp.icon.symbol.Music
 import top.yukonga.miuix.kmp.icon.symbol.Tune
-import top.yukonga.miuix.kmp.icon.symbol.Waiting
+import top.yukonga.miuix.kmp.icon.symbol.Clock
 
 /**
  * 我的：与鸿蒙 MineView 同版的「资料 + 容量合并卡 + 快捷入口 + 单卡设置列表」。
@@ -345,7 +345,7 @@ internal fun MineContent(
                 }
                 Box {
                     Card(
-                        modifier = Modifier.size(Control.topControlSize),
+                        modifier = Modifier.size(Control.touch),
                         colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surface),
                         cornerRadius = 40.dp,
                         showIndication = true,
@@ -458,7 +458,7 @@ internal fun MineContent(
                                     }
                                 } else {
                                     Text(
-                                        text = state.accountLabel,
+                                        text = if (profile == null && state.error.isNotBlank()) "账号与安全" else state.accountLabel,
                                         fontSize = FontSize.caption,
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     )
@@ -490,13 +490,7 @@ internal fun MineContent(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(state.error, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = FontSize.caption, modifier = Modifier.weight(1f))
-                        TextButton(
-                            text = "重试",
-                            onClick = onReload,
-                            colors = ButtonDefaults.textButtonColors(color = Color.Transparent, textColor = MiuixTheme.colorScheme.primary),
-                            insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                            minWidth = 0.dp,
-                        )
+                        ActionButton("重试", onReload, style = ActionStyle.Text)
                     }
                 }
             }
@@ -516,20 +510,11 @@ internal fun MineContent(
                 }
             }
 
-            if (state.loading && profile == null) {
-                Text(
-                    text = "正在读取账号信息…",
-                    fontSize = FontSize.sub,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm),
-                )
-            }
-
             PreferenceGroup("媒体与播放") {
-                PreferenceEntry(MiuixIcons.Symbol.Music1, "音乐库", onClick = onOpenMusic)
+                PreferenceEntry(MiuixIcons.Symbol.Music, "音乐库", onClick = onOpenMusic)
                 PreferenceEntry(MiuixIcons.Symbol.CinematicEffect, "臻影站点", onClick = onOpenZy)
                 PreferenceEntry(MiuixIcons.Symbol.Community, "社区搜索", onClick = onOpenCommunity)
-                PreferenceEntry(MiuixIcons.Symbol.Waiting, "播放记录", onClick = onOpenPlaybackHistory)
+                PreferenceEntry(MiuixIcons.Symbol.Clock, "播放记录", onClick = onOpenPlaybackHistory)
                 PreferenceEntry(MiuixIcons.Symbol.Tune, "播放设置", onClick = onOpenPlaybackSettings)
             }
             PreferenceGroup("整理与备份") {

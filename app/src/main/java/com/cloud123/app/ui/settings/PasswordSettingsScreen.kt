@@ -1,26 +1,11 @@
 package com.cloud123.app.ui.settings
 
-import com.cloud123.app.ui.theme.MiuixSymbols
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import androidx.compose.foundation.layout.PaddingValues
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import com.cloud123.app.ui.components.PageScaffold
-import com.cloud123.app.ui.userMessage
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,13 +16,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,27 +28,38 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.cloud123.app.AppGraph
+import com.cloud123.app.ui.components.ActionButton
+import com.cloud123.app.ui.components.ActionStyle
+import com.cloud123.app.ui.components.FormError
+import com.cloud123.app.ui.components.PageScaffold
+import com.cloud123.app.ui.components.PreferenceGroup
 import com.cloud123.app.ui.mine.MineViewModel
 import com.cloud123.app.ui.mine.newPasswordError
 import com.cloud123.app.ui.mine.smsCodeError
 import com.cloud123.app.ui.theme.Control
 import com.cloud123.app.ui.theme.FontSize
-import com.cloud123.app.ui.theme.Radius
+import com.cloud123.app.ui.theme.MiuixSymbols
 import com.cloud123.app.ui.theme.Space
+import com.cloud123.app.ui.userMessage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
  * 设置密码整页：对应鸿蒙 PasswordSettingsPage。
@@ -112,6 +103,9 @@ fun PasswordSettingsScreen(onClose: () -> Unit) {
     Box(Modifier.fillMaxSize().background(MiuixTheme.colorScheme.background)) {
         PasswordSettingsContent(
             passport = passport,
+            accountLoading = vm.state.loading,
+            accountError = vm.state.error,
+            onReload = vm::reload,
             code = code,
             password = password,
             confirm = confirm,
@@ -199,6 +193,7 @@ fun PasswordSettingsScreen(onClose: () -> Unit) {
 private fun PasswordField(
     value: String,
     placeholder: String,
+    imeAction: ImeAction,
     enabled: Boolean,
     onValueChange: (String) -> Unit,
 ) {
@@ -209,14 +204,14 @@ private fun PasswordField(
         singleLine = true,
         enabled = enabled,
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = imeAction),
         trailingIcon = {
             IconButton(onClick = { visible = !visible }, modifier = Modifier.size(Control.touch)) {
                 Icon(
                     if (visible) MiuixSymbols.hide else MiuixSymbols.show,
                     contentDescription = if (visible) "隐藏密码" else "显示密码",
                     modifier = Modifier.size(20.dp),
-                    tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                    tint = if (visible) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantActions,
                 )
             }
         },
@@ -229,6 +224,9 @@ private fun PasswordField(
 @Composable
 internal fun PasswordSettingsContent(
     passport: String,
+    accountLoading: Boolean,
+    accountError: String,
+    onReload: () -> Unit,
     code: String,
     password: String,
     confirm: String,
@@ -252,105 +250,91 @@ internal fun PasswordSettingsContent(
         modifier = Modifier.navigationBarsPadding().imePadding(),
     ) {
 
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = Space.md),
-            verticalArrangement = Arrangement.spacedBy(Space.md),
-        ) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(Control.inputHeight)
-                    .clip(RoundedCornerShape(Radius.button))
-                    .background(MiuixTheme.colorScheme.secondaryContainer)
-                    .padding(horizontal = Space.md),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Text(
-                    passport.ifEmpty { "—" },
-                    fontSize = FontSize.body,
-                    color = if (passport.isEmpty()) MiuixTheme.colorScheme.onSurfaceVariantActions else MiuixTheme.colorScheme.onSurface,
-                )
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextField(
-                    value = code,
-                    onValueChange = onCode,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(1f),
-                    enabled = !submitting,
-                    label = "请输入验证码",
-                    useLabelAsPlaceholder = true,
-                )
-                Spacer(Modifier.width(Space.sm))
-                TextButton(
-                    text = when {
-                        sending -> "发送中…"
-                        countdown > 0 -> "${countdown}s后获取"
-                        else -> "获取验证码"
-                    },
-                    onClick = onCaptcha,
-                    enabled = canRequestCode,
-                    colors = ButtonDefaults.textButtonColors(
-                        color = Color.Transparent,
-                        textColor = MiuixTheme.colorScheme.primary,
-                        disabledColor = Color.Transparent,
-                    ),
-                    insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    minWidth = 0.dp,
-                    minHeight = Control.touch,
-                )
-            }
-
-            PasswordField(
-                value = password,
-                placeholder = "设置新密码",
-                enabled = !submitting,
-                onValueChange = onPassword,
-            )
-            PasswordField(
-                value = confirm,
-                placeholder = "请再次输入密码",
-                enabled = !submitting,
-                onValueChange = onConfirm,
-            )
-
-            if (errorText.isNotEmpty()) {
-                Text(errorText, fontSize = FontSize.caption, color = MiuixTheme.colorScheme.error)
-            }
-
-            Button(
-                onClick = onSubmit,
-                modifier = Modifier.fillMaxWidth().height(Control.buttonHeight),
-                enabled = canSubmit,
-                colors = ButtonDefaults.buttonColorsPrimary(),
-                insideMargin = PaddingValues(0.dp),
-                minWidth = 0.dp,
-                minHeight = Control.touch,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (submitting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(Control.iconSm),
-                            strokeWidth = 2.dp,
-                            colors = ProgressIndicatorDefaults.progressIndicatorColors(
-                                foregroundColor = MiuixTheme.colorScheme.onPrimary,
-                            ),
-                            size = Control.iconSm,
-                        )
-                        Spacer(Modifier.width(Space.xs))
-                    }
+        PreferenceGroup("验证账号") {
+            Column(Modifier.padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                if (passport.isNotBlank() || accountLoading) {
                     Text(
-                        if (submitting) "设置中…" else "设置",
-                        fontSize = FontSize.body,
-                        fontWeight = FontWeight.Medium,
-                        color = MiuixTheme.colorScheme.onPrimary,
+                        if (passport.isNotBlank()) "验证码将发送至 $passport" else "正在获取账号信息…",
+                        fontSize = FontSize.sub, lineHeight = 20.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            accountError.ifBlank { "暂时无法获取账号信息" },
+                            modifier = Modifier.weight(1f), fontSize = FontSize.sub, lineHeight = 20.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                        ActionButton("重试", onReload, enabled = !submitting, style = ActionStyle.Text)
+                    }
+                }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val stack = maxWidth < with(LocalDensity.current) { (FontSize.body * 11).toDp() } + 80.dp
+                    val codeInput: @Composable (Modifier) -> Unit = { modifier ->
+                        TextField(
+                            value = code,
+                            onValueChange = onCode,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                            modifier = modifier,
+                            enabled = !submitting,
+                            label = "验证码",
+                            useLabelAsPlaceholder = true,
+                        )
+                    }
+                    val request: @Composable (Modifier) -> Unit = { modifier ->
+                        ActionButton(
+                            text = when {
+                                sending -> "发送中…"
+                                countdown > 0 -> "${countdown} 秒后重发"
+                                else -> "获取验证码"
+                            },
+                            onClick = onCaptcha,
+                            enabled = canRequestCode,
+                            modifier = modifier,
+                            style = ActionStyle.Secondary,
+                        )
+                    }
+                    if (stack) {
+                        Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                            codeInput(Modifier.fillMaxWidth())
+                            request(Modifier.fillMaxWidth())
+                        }
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+                            codeInput(Modifier.weight(1f))
+                            request(Modifier)
+                        }
+                    }
                 }
             }
-
-            Spacer(Modifier.height(Space.xl))
         }
+
+        PreferenceGroup("新密码") {
+            Column(Modifier.padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                PasswordField(
+                    value = password,
+                    placeholder = "新密码（6–16 位）",
+                    imeAction = ImeAction.Next,
+                    enabled = !submitting,
+                    onValueChange = onPassword,
+                )
+                PasswordField(
+                    value = confirm,
+                    placeholder = "再次输入新密码",
+                    imeAction = ImeAction.Done,
+                    enabled = !submitting,
+                    onValueChange = onConfirm,
+                )
+                if (errorText.isNotBlank()) FormError(errorText)
+                ActionButton(
+                    text = if (submitting) "设置中…" else "设置密码",
+                    onClick = onSubmit,
+                    enabled = canSubmit,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        Spacer(Modifier.height(Space.xl))
     }
 }

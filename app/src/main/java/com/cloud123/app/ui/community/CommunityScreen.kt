@@ -4,6 +4,7 @@ import com.cloud123.app.ui.userMessage
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,6 +56,9 @@ import com.cloud123.app.data.community.communityLinkHashPrefix
 import com.cloud123.app.data.community.replacedDeadLinkHashPrefixes
 import com.cloud123.app.data.community.shareKeyHash
 import com.cloud123.app.data.community.shouldClearDeadLink
+import com.cloud123.app.ui.components.noticeViewport
+import com.cloud123.app.ui.components.CollectionError
+import com.cloud123.app.ui.components.CollectionNotice
 import com.cloud123.app.ui.components.PageIconButton
 import com.cloud123.app.ui.components.PageScaffold
 import com.cloud123.app.ui.components.CloudSearch
@@ -459,20 +463,35 @@ fun CommunityScreen(
                     onSearchAction = { search() },
                 )
                 when {
-                    searching -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                    error.isNotBlank() -> Text(error, Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.sm), color = MiuixTheme.colorScheme.error)
-                    searched && posts.isEmpty() -> Text("没有找到相关帖子", Modifier.fillMaxWidth().padding(24.dp), color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                }
-                LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(posts, key = { it.id }) { row ->
-                        val rowStatuses = deadLinkStatusByTid[row.id].orEmpty()
-                        val uniqueLinkHashes = rowStatuses.map { it.linkHashPrefix }.distinct()
-                        CommunityPostRow(
-                            row,
-                            rowStatuses.maxByOrNull { it.lastReportedAt }
-                                .takeIf { deadLinkSharingEnabled && uniqueLinkHashes.size == 1 },
-                            onClick = { openPost(row) },
-                        )
+                    searching -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                    error.isNotBlank() && posts.isEmpty() -> CollectionError(
+                        title = "社区搜索失败",
+                        message = error,
+                        modifier = Modifier.navigationBarsPadding().noticeViewport(),
+                        onRetry = { search() },
+                    )
+                    posts.isEmpty() -> CollectionNotice(
+                        icon = if (searched) MiuixSymbols.search else MiuixSymbols.community,
+                        title = if (searched) "没有找到相关帖子" else "搜索社区帖子",
+                        description = if (searched) "试试更短的关键词或其他名称" else "输入片名或关键词，查看帖子和分享链接",
+                        modifier = Modifier.navigationBarsPadding().noticeViewport(),
+                    )
+                    else -> LazyColumn(
+                        Modifier.fillMaxWidth().weight(1f).navigationBarsPadding(),
+                        verticalArrangement = Arrangement.spacedBy(Space.xs),
+                    ) {
+                        items(posts, key = { it.id }) { row ->
+                            val rowStatuses = deadLinkStatusByTid[row.id].orEmpty()
+                            val uniqueLinkHashes = rowStatuses.map { it.linkHashPrefix }.distinct()
+                            CommunityPostRow(
+                                row,
+                                rowStatuses.maxByOrNull { it.lastReportedAt }
+                                    .takeIf { deadLinkSharingEnabled && uniqueLinkHashes.size == 1 },
+                                onClick = { openPost(row) },
+                            )
+                        }
                     }
                 }
             }

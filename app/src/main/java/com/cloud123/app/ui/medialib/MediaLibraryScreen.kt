@@ -4,7 +4,13 @@ import com.cloud123.app.data.SharedLinkRef
 import com.cloud123.app.data.lumen.LumenPlaylist
 import com.cloud123.app.ui.displayMessage
 import com.cloud123.app.ui.userMessage
+import com.cloud123.app.ui.components.NoticeAction
+import com.cloud123.app.ui.components.ActionButton
+import com.cloud123.app.ui.components.noticeViewport
+import com.cloud123.app.ui.components.CollectionError
 import com.cloud123.app.ui.components.PageMessage
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.draw.drawWithCache
@@ -16,6 +22,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.CancellationException
 import com.cloud123.app.ui.theme.MiuixSymbols
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -93,6 +100,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -493,12 +501,12 @@ internal fun MediaLibraryScreen(
 private fun LibrarySummary(count: Int, lastScanAt: Long) {
     Text(
         text = buildString {
-                    append(if (count == 0) "还没有海报" else "$count 部作品")
-                    if (lastScanAt > 0) {
-                        append(" · 更新于 ")
-                        append(SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(lastScanAt)))
-                    }
-                },
+            append("$count 部作品")
+            if (lastScanAt > 0) {
+                append(" · 更新于 ")
+                append(SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(lastScanAt)))
+            }
+        },
         modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.sm),
         color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = FontSize.caption,
     )
@@ -751,15 +759,28 @@ internal fun PosterCard(
 
 @Composable
 internal fun LibraryFilters(filter: String, onFilter: (String) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-            .padding(horizontal = Space.sm, vertical = Space.xs),
-        horizontalArrangement = Arrangement.spacedBy(Space.xs),
-    ) {
-        FilterPill("全部", filter == "all") { onFilter("all") }
-        FilterPill("电影", filter == "movie") { onFilter("movie") }
-        FilterPill("剧集", filter == "tv") { onFilter("tv") }
-        FilterPill("光影阁", filter == GUANGYING_FILTER) { onFilter(GUANGYING_FILTER) }
+    val filters = listOf("all", "movie", "tv", GUANGYING_FILTER)
+    val labels = listOf("全部", "电影", "剧集", "光影阁")
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.xs)) {
+        val minimumTab = with(LocalDensity.current) { (FontSize.body * 3).toDp() } + Space.md
+        if (maxWidth >= minimumTab * labels.size) {
+            TabRowWithContour(
+                tabs = labels,
+                selectedTabIndex = filters.indexOf(filter).coerceAtLeast(0),
+                modifier = Modifier.fillMaxWidth(),
+                maxWidth = 448.dp,
+                onTabSelected = { onFilter(filters[it]) },
+            )
+        } else {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(Space.xs),
+            ) {
+                labels.forEachIndexed { index, label ->
+                    FilterPill(label, filter == filters[index]) { onFilter(filters[index]) }
+                }
+            }
+        }
     }
 }
 
@@ -811,6 +832,7 @@ private fun RatingSortButton(active: Boolean, ascending: Boolean, onClick: () ->
 
 @Composable
 private fun EmptyLibrary(
+    modifier: Modifier,
     configured: Boolean,
     setupMessage: String,
     scanning: Boolean,
@@ -825,7 +847,7 @@ private fun EmptyLibrary(
         description = if (configured) {
             "扫描「${rootName.ifBlank { "媒体库" }}」中的电影与剧集，自动匹配 TMDB 海报。"
         } else setupMessage,
-        modifier = Modifier.padding(top = Space.xl),
+        modifier = modifier,
     ) {
         if (configured && error.isNotBlank()) {
             Text(
@@ -834,17 +856,12 @@ private fun EmptyLibrary(
             )
             Spacer(Modifier.height(Space.sm))
         }
-        Button(
+        ActionButton(
+            text = if (configured) "扫描媒体库" else "配置媒体库",
             onClick = if (configured) onScan else onConfigure,
             enabled = !scanning,
-            colors = ButtonDefaults.buttonColorsPrimary(),
-            insideMargin = PaddingValues(horizontal = Space.sm, vertical = Space.xs),
-        ) {
-            Text(
-                if (configured) "扫描媒体库" else "配置媒体库",
-                fontSize = FontSize.body, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.onPrimary,
-            )
-        }
+            modifier = Modifier.widthIn(min = 112.dp),
+        )
     }
 }
 
@@ -1259,18 +1276,36 @@ internal fun MediaLibraryContent(
                     onQuery = onQuery,
                     onCancel = { onSearchMode(false); onQuery("") },
                 )
-            } else {
+            } else if (items.isNotEmpty()) {
                 LibrarySummary(items.size, lastScanAt)
             }
 
-            if (readError.isNotBlank()) {
-                PageMessage(readError, actionLabel = "重试读取", onAction = onReload)
-            } else if (items.isNotEmpty() && scanError.isNotBlank() && !scanning) {
-                PageMessage(scanError, actionLabel = "重试扫描", onAction = onScan)
-            }
             if (reading) {
                 PosterGridPlaceholder(bottomClearance)
                 return@PageScaffold
+            }
+            if (items.isEmpty()) {
+                val viewport = Modifier.padding(bottom = bottomClearance).noticeViewport()
+                if (readError.isNotBlank()) {
+                    CollectionError("媒体库读取失败", readError, viewport, onRetry = onReload)
+                } else {
+                    EmptyLibrary(
+                        modifier = viewport,
+                        configured = configured,
+                        setupMessage = setupMessage,
+                        scanning = scanning,
+                        error = scanError,
+                        rootName = rootName,
+                        onScan = onScan,
+                        onConfigure = onOpenOrganize,
+                    )
+                }
+                return@PageScaffold
+            }
+            if (readError.isNotBlank()) {
+                PageMessage(readError, actionLabel = "重试读取", onAction = onReload)
+            } else if (scanError.isNotBlank() && !scanning) {
+                PageMessage(scanError, actionLabel = "重试扫描", onAction = onScan)
             }
             LazyVerticalGrid(
                 columns = PosterColumns,
@@ -1279,92 +1314,78 @@ internal fun MediaLibraryContent(
                 horizontalArrangement = Arrangement.spacedBy(Space.xs),
                 verticalArrangement = Arrangement.spacedBy(Space.md),
             ) {
-                if (items.isEmpty()) {
+                if (!searchMode && continueItems.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        EmptyLibrary(
-                            configured = configured,
-                            setupMessage = setupMessage,
-                            scanning = scanning,
-                            error = scanError,
-                            rootName = rootName,
-                            onScan = onScan,
-                            onConfigure = onOpenOrganize,
-                        )
+                        SectionTitle("观看记录", "${continueItems.size} 部")
+                    }
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(Space.sm),
+                            contentPadding = PaddingValues(end = Space.sm),
+                        ) {
+                            rowItems(continueItems, key = { it.item.key }) { row ->
+                                ContinueCard(
+                                    row = row,
+                                    onClick = { onDetail(row.item) },
+                                )
+                            }
+                        }
+                    }
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth().padding(top = Space.xs),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalArrangement = Arrangement.spacedBy(Space.xxs),
+                    ) {
+                        Row(
+                            modifier = Modifier.heightIn(min = Control.touch),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = if (searchMode) "搜索结果" else if (ratingFirst) "按评分排序" else "最近添加",
+                                fontSize = FontSize.headline,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MiuixTheme.colorScheme.onSurface,
+                            )
+                            Spacer(Modifier.width(Space.xs))
+                            Text(
+                                text = "${visible.size} 部",
+                                fontSize = FontSize.caption,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (ratingFirst) FilterPill("最近添加", false, onSortByRecent)
+                            RatingSortButton(
+                                active = ratingFirst,
+                                ascending = ratingAscending,
+                                onClick = onToggleRating,
+                            )
+                        }
+                    }
+                }
+                if (visible.isEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        val searching = query.isNotBlank()
+                        CollectionNotice(
+                            icon = if (searching) MiuixSymbols.search else MiuixSymbols.video,
+                            title = if (searching) "没有匹配的影片" else "这个分类还没有影片",
+                            modifier = Modifier,
+                        ) {
+                            if (searching) {
+                                NoticeAction("清除关键词") { onQuery("") }
+                            } else {
+                                NoticeAction("查看全部影片") { onFilter("all") }
+                            }
+                        }
                     }
                 } else {
-                    if (!searchMode && continueItems.isNotEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            SectionTitle("观看记录", "${continueItems.size} 部")
-                        }
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(Space.sm),
-                                contentPadding = PaddingValues(end = Space.sm),
-                            ) {
-                                rowItems(continueItems, key = { it.item.key }) { row ->
-                                    ContinueCard(
-                                        row = row,
-                                        onClick = { onDetail(row.item) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth().padding(top = Space.xs),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalArrangement = Arrangement.spacedBy(Space.xxs),
-                        ) {
-                            Row(
-                                modifier = Modifier.heightIn(min = Control.touch),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = if (searchMode) "搜索结果" else if (ratingFirst) "按评分排序" else "最近添加",
-                                    fontSize = FontSize.headline,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MiuixTheme.colorScheme.onSurface,
-                                )
-                                Spacer(Modifier.width(Space.xs))
-                                Text(
-                                    text = "${visible.size} 部",
-                                    fontSize = FontSize.caption,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                )
-                            }
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(Space.xs),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                if (ratingFirst) FilterPill("最近添加", false, onSortByRecent)
-                                RatingSortButton(
-                                    active = ratingFirst,
-                                    ascending = ratingAscending,
-                                    onClick = onToggleRating,
-                                )
-                            }
-                        }
-                    }
-                    if (visible.isEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            val searching = query.isNotBlank()
-                            CollectionNotice(
-                                icon = if (searching) MiuixSymbols.search else MiuixSymbols.video,
-                                title = if (searching) "没有匹配的影片" else "这个分类还没有影片",
-                                modifier = Modifier,
-                            ) {
-                                if (searching) {
-                                    TextButton("清除关键词", onClick = { onQuery("") })
-                                } else {
-                                    TextButton("查看全部影片", onClick = { onFilter("all") })
-                                }
-                            }
-                        }
-                    } else {
-                        gridItems(visible, key = { it.key }) { item ->
-                            PosterCard(item = item, onClick = { onDetail(item) })
-                        }
+                    gridItems(visible, key = { it.key }) { item ->
+                        PosterCard(item = item, onClick = { onDetail(item) })
                     }
                 }
             }

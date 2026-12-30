@@ -21,6 +21,9 @@ import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.PaddingValues
+import com.cloud123.app.ui.components.FormError
+import com.cloud123.app.ui.components.ActionStyle
+import com.cloud123.app.ui.components.ActionButton
 import com.cloud123.app.ui.components.PageScaffold
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -401,12 +404,12 @@ private fun RuleCard(
                 Text(rule.type.label, fontSize = FontSize.body, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
                 Text(ruleSummary(rule), fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            Switch(checked = rule.enabled, onCheckedChange = onToggle, modifier = Modifier.height(28.dp))
+            Switch(checked = rule.enabled, onCheckedChange = onToggle)
             IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
                 Icon(
                     MiuixSymbols.edit,
                     "编辑",
-                    modifier = Modifier.size(32.dp).padding(6.dp),
+                    modifier = Modifier.size(Control.iconMd),
                     tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
@@ -414,7 +417,7 @@ private fun RuleCard(
                 Icon(
                     MiuixSymbols.delete,
                     "删除",
-                    modifier = Modifier.size(32.dp).padding(6.dp),
+                    modifier = Modifier.size(Control.iconMd),
                     tint = MiuixTheme.colorScheme.error,
                 )
             }
@@ -425,7 +428,7 @@ private fun RuleCard(
                     Icon(
                         MiuixSymbols.expandLess,
                         "上移",
-                        modifier = Modifier.size(24.dp).padding(4.dp),
+                        modifier = Modifier.size(Control.iconMd),
                         tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
                     )
                 }
@@ -433,7 +436,7 @@ private fun RuleCard(
                     Icon(
                         MiuixSymbols.expandMore1,
                         "下移",
-                        modifier = Modifier.size(24.dp).padding(4.dp),
+                        modifier = Modifier.size(Control.iconMd),
                         tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
                     )
                 }
@@ -458,24 +461,29 @@ private fun PreviewRow(
         modifier = Modifier.fillMaxWidth().padding(start = Space.xs, end = Space.md, top = 3.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SelectionCheck(!skipped, onClick = { onToggleSkip() })
+        SelectionCheck(!skipped, onClick = onToggleSkip)
+        Spacer(Modifier.width(Space.xxs))
         Column(Modifier.weight(1f)) {
             Text(
                 preview.oldName,
-                fontSize = FontSize.caption,
-                color = if (skipped) MiuixTheme.colorScheme.onSurfaceVariantActions else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                maxLines = 1,
+                fontSize = if (changed || skipped) FontSize.footnote else FontSize.callout,
+                color = when {
+                    skipped -> MiuixTheme.colorScheme.onSurfaceVariantActions
+                    changed -> MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    else -> MiuixTheme.colorScheme.onSurface
+                },
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textDecoration = if (changed && !skipped) TextDecoration.LineThrough else TextDecoration.None,
             )
             if (changed && !skipped) {
-                Text(effectiveName, fontSize = FontSize.sub, color = MiuixTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(effectiveName, fontSize = FontSize.callout, color = MiuixTheme.colorScheme.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
             } else if (skipped) {
                 Text("已跳过", fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantActions)
             }
         }
         IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
-            Icon(MiuixSymbols.edit, "修改新名称", modifier = Modifier.size(17.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
+            Icon(MiuixSymbols.edit, "修改新名称", modifier = Modifier.size(Control.iconMd), tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
         }
     }
 }
@@ -630,6 +638,14 @@ private val RENAME_PRESETS = listOf(
     RenamePreset("词首大写", "英文单词首字母大写", { listOf(RenameRule(RenameRuleType.CASE, caseMode = "title")) }),
 )
 
+internal fun renamePreviewHint(ready: Boolean, error: String, noRules: Boolean, changes: Int): String = when {
+    !ready -> "正在计算预览…"
+    error.isNotEmpty() -> "预览失败，$error"
+    noRules -> "添加规则后即可执行重命名"
+    changes == 0 -> "名称没有变化，请调整规则或勾选项目"
+    else -> "$changes 项将改名，可取消勾选或单独编辑"
+}
+
 @Composable
 internal fun BatchRenameContent(
     fileCount: Int,
@@ -661,87 +677,63 @@ internal fun BatchRenameContent(
         title = "批量重命名",
         onBack = { if (!busy) onClose() },
         actions = {
-            TextButton(
+            ActionButton(
                 text = "执行",
-                onClick = { execute() },
+                onClick = execute,
                 enabled = !busy && previewReady && previewError.isEmpty() && rules.isNotEmpty() && changes > 0,
-                colors = ButtonDefaults.textButtonColors(color = Color.Transparent, textColor = if (rules.isEmpty() || changes == 0) MiuixTheme.colorScheme.onSurfaceVariantActions else MiuixTheme.colorScheme.primary),
-                insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                minWidth = 0.dp,
+                style = ActionStyle.Text,
             )
         },
     ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = Space.lg, vertical = Space.xs)) {
-            Text(
-                "已选 $fileCount 项 · 将处理 $changes 项",
-                fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-        }
-
-        Card(Modifier.fillMaxWidth().padding(horizontal = Space.md)) {
-            SwitchPreference(
-                title = "保留原扩展名",
-                summary = if (busy) progress else null,
-                checked = keepExtension,
-                onCheckedChange = onExtension,
-                enabled = !busy,
-            )
-        }
-
-        if (message.isNotEmpty()) {
-            Text(
-                message,
-                fontSize = FontSize.caption,
-                color = MiuixTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = Space.md, vertical = Space.xs),
-            )
-        }
-
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth().navigationBarsPadding(),
+            contentPadding = PaddingValues(bottom = Space.xl),
+        ) {
             item {
+                Text(
+                    "已选 $fileCount 项",
+                    fontSize = FontSize.sub,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.xs),
+                )
+                Card(Modifier.fillMaxWidth().padding(horizontal = Space.md)) {
+                    SwitchPreference(
+                        title = "保留原扩展名",
+                        summary = if (busy) progress else null,
+                        checked = keepExtension,
+                        onCheckedChange = onExtension,
+                        enabled = !busy,
+                    )
+                }
+                if (message.isNotEmpty()) {
+                    Box(Modifier.padding(horizontal = Space.md, vertical = Space.xs)) { FormError(message) }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.xs),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("规则链", fontSize = FontSize.sub, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface)
-                    Spacer(Modifier.weight(1f))
-                    TextButton(
-                        text = "历史",
-                        onClick = onHistory,
-                        enabled = !busy,
-                        colors = ButtonDefaults.textButtonColors(color = Color.Transparent, textColor = MiuixTheme.colorScheme.primary),
-                        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        minWidth = 0.dp,
-                    )
-                    TextButton(
-                        text = "预设",
-                        onClick = onPreset,
-                        enabled = !busy,
-                        colors = ButtonDefaults.textButtonColors(color = Color.Transparent, textColor = MiuixTheme.colorScheme.primary),
-                        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        minWidth = 0.dp,
-                    )
-                    Button(
-                        onClick = onAdd,
-                        enabled = !busy,
-                        modifier = Modifier.height(Control.touch),
-                        insideMargin = androidx.compose.foundation.layout.PaddingValues(horizontal = Space.sm, vertical = 0.dp),
-                    ) {
-                        Icon(MiuixSymbols.add, null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("添加规则", fontSize = FontSize.caption)
-                    }
-                }
-            }
-            if (rules.isEmpty()) {
-                item {
                     Text(
-                        "还没有规则。添加「查找替换」「修改名称/序号」等规则后，下方会实时预览新名称。",
-                        fontSize = FontSize.caption,
+                        "重命名规则", modifier = Modifier.weight(1f), fontSize = FontSize.body,
+                        fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface,
+                    )
+                    ActionButton("历史", onHistory, enabled = !busy, style = ActionStyle.Text)
+                    ActionButton("预设", onPreset, enabled = !busy, style = ActionStyle.Text)
+                }
+                if (rules.isEmpty()) {
+                    Text(
+                        "添加规则或选择预设，下方会实时预览新名称。",
+                        fontSize = FontSize.sub, lineHeight = 20.sp,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.padding(horizontal = Space.md, vertical = Space.sm),
+                        modifier = Modifier.padding(horizontal = Space.md).padding(bottom = Space.sm),
                     )
                 }
+                ActionButton(
+                    text = "添加规则",
+                    onClick = onAdd,
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = Space.md),
+                    style = if (rules.isEmpty()) ActionStyle.Primary else ActionStyle.Secondary,
+                )
             }
             itemsIndexed(rules, key = { index, _ -> "rule_$index" }, contentType = { _, _ -> "rule" }) { index, rule ->
                 RuleCard(
@@ -764,13 +756,16 @@ internal fun BatchRenameContent(
                     thickness = Control.hairline,
                     color = MiuixTheme.colorScheme.dividerLine,
                 )
-                Text(
-                    if (!previewReady) "正在计算预览…" else if (previewError.isNotEmpty()) "预览失败：${previewError}" else "预览（${changes} 项将改变，可逐项跳过或改名）",
-                    fontSize = FontSize.sub,
-                    fontWeight = FontWeight.Medium,
-                    color = MiuixTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = Space.md, vertical = Space.xs),
-                )
+                Column(Modifier.padding(horizontal = Space.md, vertical = Space.xs)) {
+                    Text("名称预览", fontSize = FontSize.body, fontWeight = FontWeight.Medium)
+                    Spacer(Modifier.height(Space.xxs))
+                    Text(
+                        renamePreviewHint(previewReady, previewError, rules.isEmpty(), changes),
+                        fontSize = FontSize.footnote, lineHeight = 20.sp,
+                        color = if (previewError.isNotEmpty()) MiuixTheme.colorScheme.error
+                            else MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
             }
             items(previews, key = { it.id }, contentType = { "preview" }) { preview ->
                 PreviewRow(

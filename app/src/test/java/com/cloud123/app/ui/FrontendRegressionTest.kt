@@ -7,6 +7,7 @@ import com.cloud123.app.ui.files.copyable
 import com.cloud123.app.ui.mine.MineUiState
 import com.cloud123.app.ui.player.TrackOption
 import com.cloud123.app.ui.player.subtitleSelectionIndex
+import com.cloud123.app.ui.rename.renamePreviewHint
 import com.cloud123.app.ui.search.SearchUiState
 import com.cloud123.app.ui.search.forQuery
 import com.cloud123.app.ui.search.searchTypeColumns
@@ -62,6 +63,14 @@ class FrontendRegressionTest {
         assertEquals(3, searchTypeColumns(288.dp, 84.dp))
         assertEquals(1, searchTypeColumns(40.dp, 84.dp))
         assertEquals(5, searchTypeColumns(768.dp, 42.dp))
+    }
+
+    @Test fun renamePreviewExplainsWhyExecutionIsUnavailable() {
+        assertEquals("正在计算预览…", renamePreviewHint(false, "", noRules = true, changes = 0))
+        assertEquals("预览失败，名称重复", renamePreviewHint(true, "名称重复", noRules = false, changes = 0))
+        assertEquals("添加规则后即可执行重命名", renamePreviewHint(true, "", noRules = true, changes = 1))
+        assertEquals("名称没有变化，请调整规则或勾选项目", renamePreviewHint(true, "", noRules = false, changes = 0))
+        assertEquals("2 项将改名，可取消勾选或单独编辑", renamePreviewHint(true, "", noRules = false, changes = 2))
     }
 
     @Test fun changingSearchQueryDropsStaleResultsAndErrors() {

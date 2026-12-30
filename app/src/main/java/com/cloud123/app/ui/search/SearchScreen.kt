@@ -1,6 +1,8 @@
 package com.cloud123.app.ui.search
 
 import com.cloud123.app.ui.userMessage
+import com.cloud123.app.ui.components.ActionStyle
+import com.cloud123.app.ui.components.ActionButton
 import com.cloud123.app.ui.components.copyPlainText
 
 import androidx.compose.foundation.lazy.LazyListState
@@ -768,30 +770,20 @@ private fun SearchHistory(
             .verticalScroll(rememberScrollState())
             .padding(Space.md),
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "搜索历史",
-                fontSize = FontSize.sub,
-                fontWeight = FontWeight.Medium,
-                color = MiuixTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            if (history.isNotEmpty()) {
-                TextButton(
-                    text = "清空",
-                    onClick = onClearHistory,
-                    colors = ButtonDefaults.textButtonColors(
-                        color = Color.Transparent,
-                        textColor = MiuixTheme.colorScheme.primary,
-                        disabledColor = Color.Transparent,
-                    ),
-                    insideMargin = PaddingValues(horizontal = Space.xs, vertical = Space.xxs),
-                    minWidth = 0.dp,
-                    minHeight = Control.touch,
+        val showHistory = history.isNotEmpty() || historyError.isNotBlank()
+        if (showHistory) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "搜索历史",
+                    fontSize = FontSize.sub,
+                    fontWeight = FontWeight.Medium,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
                 )
+                if (history.isNotEmpty()) ActionButton("清空", onClearHistory, style = ActionStyle.Text)
             }
+            Spacer(Modifier.height(Space.xs))
         }
-        Spacer(Modifier.height(Space.sm))
         if (historyError.isNotBlank()) {
             Column(Modifier.fillMaxWidth().background(MiuixTheme.colorScheme.surface).padding(Space.sm)) {
                 Text(historyError, fontSize = FontSize.caption, color = MiuixTheme.colorScheme.error)
@@ -807,9 +799,7 @@ private fun SearchHistory(
             }
             Spacer(Modifier.height(Space.sm))
         }
-        if (history.isEmpty()) {
-            Text("暂无搜索记录", fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantActions)
-        } else {
+        if (history.isNotEmpty()) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(Space.xs),
                 verticalArrangement = Arrangement.spacedBy(Space.xs),
@@ -833,7 +823,7 @@ private fun SearchHistory(
             }
         }
         if (tags.isNotEmpty()) {
-            Spacer(Modifier.height(Space.xl))
+            if (showHistory) Spacer(Modifier.height(Space.xl))
             Text(
                 text = "标签",
                 fontSize = FontSize.sub,
@@ -874,10 +864,10 @@ private fun SearchHistory(
                 }
             }
         }
-        Spacer(Modifier.height(Space.xl))
+        if (showHistory || tags.isNotEmpty()) Spacer(Modifier.height(Space.xl))
         // 类型名最长三个字。按系统字号预留宽度，常规屏幕保持五列。
         Text(
-            text = "搜索指定内容",
+            text = "按类型搜索",
             fontSize = FontSize.sub,
             fontWeight = FontWeight.Medium,
             color = MiuixTheme.colorScheme.onSurface,
@@ -1034,7 +1024,7 @@ internal fun SearchContent(
             val preview = keyword.take(25)
             SearchShortcut(
                 MiuixSymbols.video,
-                if (keyword.isEmpty()) "在臻影搜影片" else "臻影搜「$preview」",
+                if (keyword.isEmpty()) "臻影搜影片" else "臻影搜「$preview」",
                 Modifier.weight(1f),
             ) {
                 onHideKeyboard()
@@ -1042,7 +1032,7 @@ internal fun SearchContent(
             }
             SearchShortcut(
                 MiuixSymbols.community,
-                if (keyword.isEmpty()) "在社区搜帖子" else "社区搜「$preview」",
+                if (keyword.isEmpty()) "社区搜帖子" else "社区搜「$preview」",
                 Modifier.weight(1f),
             ) {
                 onHideKeyboard()

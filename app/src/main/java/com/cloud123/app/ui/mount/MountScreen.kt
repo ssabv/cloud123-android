@@ -1,5 +1,9 @@
 package com.cloud123.app.ui.mount
 
+import com.cloud123.app.ui.components.NoticeAction
+import com.cloud123.app.ui.components.noticeViewport
+import com.cloud123.app.ui.components.CollectionNotice
+import com.cloud123.app.ui.components.CollectionError
 import com.cloud123.app.ui.components.copyPlainText
 
 import android.content.ClipData
@@ -582,7 +586,7 @@ internal fun MountContent(
                 tabs = listOf("WebDAV 账号", "第三方应用授权"),
                 selectedTabIndex = if (toolTab) 1 else 0,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = Space.md),
-                maxWidth = 360.dp,
+                maxWidth = 448.dp,
                 onTabSelected = { onTab(it == 1) },
             )
             when {
@@ -595,18 +599,12 @@ internal fun MountContent(
                         size = 26.dp,
                     )
                 }
-                error.isNotEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(error, fontSize = FontSize.sub, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                        TextButton(
-                            text = "重试",
-                            onClick = { reload() },
-                            colors = ButtonDefaults.textButtonColors(color = Color.Transparent, textColor = MiuixTheme.colorScheme.primary),
-                            insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                            minWidth = 0.dp,
-                        )
-                    }
-                }
+                error.isNotEmpty() -> CollectionError(
+                    title = "WebDAV 账号加载失败",
+                    message = error,
+                    modifier = Modifier.navigationBarsPadding().noticeViewport(),
+                    onRetry = reload,
+                )
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize().navigationBarsPadding(),
                     contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.xs),
@@ -656,15 +654,12 @@ internal fun MountContent(
                     }
                     if (accounts.isEmpty()) {
                         item {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(top = 80.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
+                            CollectionNotice(
+                                icon = MiuixSymbols.cloudFill,
+                                title = "还没有 WebDAV 账号",
+                                modifier = Modifier.padding(top = Space.xl),
                             ) {
-                                Icon(MiuixSymbols.cloudFill, null, modifier = Modifier.size(54.dp), tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
-                                Spacer(Modifier.height(Space.sm))
-                                Text("还没有 WebDAV 账号", fontSize = FontSize.callout, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                                Spacer(Modifier.height(Space.xxs))
-                                Text("点右上角「新建」创建第一个挂载账号", fontSize = FontSize.caption, color = MiuixTheme.colorScheme.onSurfaceVariantActions)
+                                NoticeAction("新建账号", onCreate)
                             }
                         }
                     } else {

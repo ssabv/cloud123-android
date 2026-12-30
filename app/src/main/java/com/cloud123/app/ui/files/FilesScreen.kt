@@ -1,6 +1,7 @@
 package com.cloud123.app.ui.files
 
 import com.cloud123.app.ui.userMessage
+import com.cloud123.app.ui.components.NoticeAction
 import com.cloud123.app.ui.components.copyPlainText
 
 import com.cloud123.app.ui.dockScrim
@@ -1467,7 +1468,7 @@ internal fun FileToolbar(
                 }
             }
             Box {
-                IconButton(onClick = { filterOpen = true }) {
+                IconButton(onClick = { filterOpen = true }, modifier = Modifier.size(Control.touch)) {
                     Icon(
                         MiuixSymbols.filter,
                         "筛选类型",
@@ -1486,8 +1487,7 @@ internal fun FileToolbar(
                     }
                 }
             }
-            Spacer(Modifier.width(Space.xxs))
-            IconButton(onClick = onToggleDisplayMode) {
+            IconButton(onClick = onToggleDisplayMode, modifier = Modifier.size(Control.touch)) {
                 Icon(
                     if (displayMode == FileDisplayMode.LIST) MiuixSymbols.gridView else MiuixSymbols.listView,
                     if (displayMode == FileDisplayMode.LIST) "切换为平铺视图" else "切换为列表视图",
@@ -1495,7 +1495,7 @@ internal fun FileToolbar(
                 )
             }
             // 新建恢复原版工具栏样式：普通蓝色加号，不再使用突兀的圆形实心按钮。
-            IconButton(onClick = onCreate) {
+            IconButton(onClick = onCreate, modifier = Modifier.size(Control.touch)) {
                 Icon(
                     MiuixSymbols.add,
                     "新建",
@@ -2193,15 +2193,17 @@ internal fun BoxScope.FilesContent(
                     page.files.isEmpty() && page.filter != null -> CollectionNotice(
                         icon = MiuixSymbols.filter,
                         title = "没有符合筛选条件的项目",
-                        description = "清除类型筛选，查看此目录中的全部内容",
                         modifier = Modifier.padding(bottom = bottomClearance).noticeViewport(),
-                    )
+                    ) {
+                        NoticeAction("清除筛选") { onSetFilter(null) }
+                    }
                     page.files.isEmpty() -> CollectionNotice(
                         icon = MiuixSymbols.folder,
                         title = "这个文件夹是空的",
-                        description = "点上方的加号上传文件或新建文件夹",
                         modifier = Modifier.padding(bottom = bottomClearance).noticeViewport(),
-                    )
+                    ) {
+                        NoticeAction("上传或新建文件夹", onCreate)
+                    }
                     page.displayMode == FileDisplayMode.LIST -> LazyColumn(
                         state = pageListState,
                         modifier = Modifier.fillMaxSize()

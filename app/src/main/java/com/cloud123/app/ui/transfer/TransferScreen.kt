@@ -27,6 +27,7 @@ import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.cloud123.app.ui.components.CollectionError
+import com.cloud123.app.ui.components.NoticeAction
 import com.cloud123.app.ui.components.CollectionNotice
 import com.cloud123.app.ui.components.FileListPlaceholder
 import com.cloud123.app.ui.components.noticeViewport
@@ -333,7 +334,7 @@ fun TransferScreen(bottomClearance: Dp, offlineRequest: Int = 0, downloadRequest
                     if (uploadError.isNotBlank()) {
                         Text(uploadError, color = MiuixTheme.colorScheme.error, fontSize = FontSize.sub, modifier = Modifier.padding(Space.md))
                     }
-                    UploadList(bottomClearance)
+                    UploadList(bottomClearance) { showAddMenu = true }
                 }
 
                 TransferTab.OFFLINE -> OfflineList(
@@ -384,14 +385,14 @@ private fun TransferSegments(current: TransferTab, onSelect: (TransferTab) -> Un
     TabRowWithContour(
         tabs = TransferTab.entries.map { it.label },
         selectedTabIndex = current.ordinal,
-        modifier = Modifier.padding(horizontal = Space.md),
-        maxWidth = 320.dp,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Space.md),
+        maxWidth = 448.dp,
         onTabSelected = { onSelect(TransferTab.entries[it]) },
     )
 }
 
 @Composable
-private fun UploadList(bottomClearance: Dp) {
+private fun UploadList(bottomClearance: Dp, onUpload: () -> Unit) {
     val repository = AppGraph.uploads
     val tasks = repository.tasks
     if (repository.storageError.isNotBlank()) {
@@ -402,9 +403,11 @@ private fun UploadList(bottomClearance: Dp) {
         CollectionNotice(
             icon = MiuixSymbols.uploadCloud,
             title = "暂无上传任务",
-            description = "点右上角的加号上传文件，也可在文件页上传整个文件夹",
+            description = "如需上传整个文件夹，请前往「文件」页",
             modifier = Modifier.padding(bottom = bottomClearance).noticeViewport(),
-        )
+        ) {
+            NoticeAction("上传文件", onUpload)
+        }
         return
     }
     UploadTasks(

@@ -1,6 +1,9 @@
 package com.cloud123.app.ui.device
 
 import com.cloud123.app.ui.userMessage
+import com.cloud123.app.ui.components.noticeViewport
+import com.cloud123.app.ui.components.CollectionNotice
+import com.cloud123.app.ui.components.CollectionError
 import com.cloud123.app.ui.components.PageMessage
 import com.cloud123.app.ui.theme.MiuixSymbols
 import top.yukonga.miuix.kmp.basic.Text
@@ -45,7 +48,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -317,18 +319,17 @@ internal fun DevicesContent(
                         size = 26.dp,
                     )
                 }
-                error.isNotEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(error, fontSize = FontSize.sub, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                        TextButton(
-                            text = "重试",
-                            onClick = { reload() },
-                            colors = ButtonDefaults.textButtonColors(color = Color.Transparent, textColor = MiuixTheme.colorScheme.primary),
-                            insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                            minWidth = 0.dp,
-                        )
-                    }
-                }
+                error.isNotEmpty() -> CollectionError(
+                    title = "设备列表加载失败",
+                    message = error,
+                    modifier = Modifier.navigationBarsPadding().noticeViewport(),
+                    onRetry = reload,
+                )
+                devices.isEmpty() -> CollectionNotice(
+                    icon = MiuixSymbols.phone,
+                    title = "暂无登录设备",
+                    modifier = Modifier.navigationBarsPadding().noticeViewport(),
+                )
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize().navigationBarsPadding(),
                     contentPadding = PaddingValues(start = Space.md, end = Space.md, top = Space.xs, bottom = Space.xxl),
@@ -336,7 +337,7 @@ internal fun DevicesContent(
                 ) {
                     item {
                         Text(
-                            "尊敬的会员，目前您的会员权益支持您可以同时在线10台登录设备",
+                            "会员最多可同时登录 10 台设备",
                             fontSize = FontSize.sub,
                             lineHeight = 22.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
