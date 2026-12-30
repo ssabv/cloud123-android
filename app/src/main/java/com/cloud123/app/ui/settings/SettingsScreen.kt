@@ -73,6 +73,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.imageLoader
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import com.cloud123.app.data.PosterCache
+import com.cloud123.app.data.MAX_POSTER_MB
+import com.cloud123.app.data.POSTER_MB
+import com.cloud123.app.data.posterLimitMb
+import top.yukonga.miuix.kmp.basic.TextField
 import com.cloud123.app.BuildConfig
 import com.cloud123.app.core.AppearanceStore
 import com.cloud123.app.core.ThemeMode
@@ -106,6 +113,9 @@ fun SettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var clearing by remember { mutableStateOf(false) }
+    var posterBytes by remember { mutableStateOf<Long?>(null) }
+    var limit by remember { mutableStateOf(PosterCache.limitMb) }
+    var configuring by remember { mutableStateOf(false) }
     var toast by remember { mutableStateOf("") }
     var disclosure by remember { mutableStateOf<PublicDisclosureDocument?>(null) }
 
@@ -214,34 +224,77 @@ fun SettingsScreen(
         }
     }
 
-    val clearCache: () -> Unit = {
+    LaunchedEffect(Unit) {
+        val initial = withContext(Dispatchers.IO) { runCatching { PosterCache.size() }.getOrNull() }
+        if (posterBytes == null && !clearing) posterBytes = initial
+    }
+
+    fun manageCache(allImages: Boolean = false, newLimit: Int? = null) {
         if (!clearing) {
             clearing = true
             scope.launch {
                 try {
-                    withContext(Dispatchers.IO) {
-                        context.imageLoader.memoryCache?.clear()
-                        context.imageLoader.diskCache?.clear()
+                    posterBytes = withContext(Dispatchers.IO) {
+                        if (newLimit != null) PosterCache.resize(newLimit) else PosterCache.clear()
+                        if (allImages) {
+                            context.imageLoader.memoryCache?.clear()
+                            context.imageLoader.diskCache?.clear()
+                        }
+                        PosterCache.size()
                     }
-                    toast = "图片缓存已清理"
+                    limit = PosterCache.limitMb
+                    toast = when {
+                        newLimit != null -> "海报缓存上限已更新"
+                        allImages -> "图片缓存已清理"
+                        else -> "海报缓存已清空"
+                    }
                 } catch (cancel: kotlinx.coroutines.CancellationException) {
                     throw cancel
                 } catch (_: Exception) {
-                    toast = "图片缓存清理未完成，请重试"
+                    toast = "缓存操作未完成，请重试"
                 } finally {
                     clearing = false
                 }
             }
         }
     }
+    if (configuring) {
+        var input by remember { mutableStateOf(limit.toString()) }
+        val mb = posterLimitMb(input)
+        OverlayDialog(show = true, title = "全局海报缓存上限", onDismissRequest = { configuring = false }) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                Text("媒体库、光影阁和媒体整理共用这部分磁盘空间。超过上限时优先清理最久未使用的海报和横幅。")
+                TextField(
+                    value = input,
+                    onValueChange = { value -> if (value.length <= 5 && value.all { it in '0'..'9' }) input = value },
+                    label = "容量（MB）", singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                Text("可设置 1 至 $MAX_POSTER_MB MB", fontSize = FontSize.sub,
+                    color = if (mb == null) MiuixTheme.colorScheme.error else MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                TextButton("保存", enabled = mb != null && !clearing, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.textButtonColorsPrimary(), onClick = {
+                        if (mb != null) {
+                            configuring = false
+                            manageCache(newLimit = mb)
+                        }
+                    })
+                TextButton("取消", onClick = { configuring = false }, modifier = Modifier.fillMaxWidth())
+            }
+        }
+    }
     SettingsContent(
         clearing = clearing,
+        posterLimit = limit,
+        posterBytes = posterBytes,
+        configurePosters = { if (!clearing) configuring = true },
+        clearPosters = { manageCache() },
         toast = toast,
         onClose = onClose,
         onOpenAccount = onOpenAccount,
         onOpenTheme = onOpenTheme,
         onOpenBackup = onOpenBackup,
-        clearCache = clearCache,
+        clearCache = { manageCache(allImages = true) },
         checkingUpdate = checkingUpdate,
         onCheckUpdate = checkForUpdate,
         onConfirmLogout = { confirmLogout = true },
@@ -286,6 +339,10 @@ internal fun SettingsContent(
     onOpenTheme: () -> Unit,
     onOpenBackup: () -> Unit,
     clearCache: () -> Unit,
+    posterLimit: Int,
+    posterBytes: Long?,
+    configurePosters: () -> Unit,
+    clearPosters: () -> Unit,
     onConfirmLogout: () -> Unit,
     checkingUpdate: Boolean = false,
     onCheckUpdate: () -> Unit = {},
@@ -302,12 +359,27 @@ internal fun SettingsContent(
             PreferenceGroup("通用") {
                 PreferenceEntry(MiuixIcons.Symbol.Theme, "主题设置", onClick = onOpenTheme)
                 PreferenceEntry(MiuixIcons.Symbol.Backup, "备份与还原", onClick = onOpenBackup)
+            }
+            PreferenceGroup("图片缓存") {
+                PreferenceEntry(MiuixIcons.Symbol.GridView, "全局海报缓存上限", "$posterLimit MB", onClick = configurePosters)
                 BasicComponent(
-                    title = "清理图片缓存",
+                    title = "清空海报缓存",
+                    enabled = !clearing,
+                    onClick = clearPosters,
+                    startAction = { PreferenceIcon(MiuixIcons.Symbol.Clear) },
+                    endActions = {
+                        if (clearing) ClearingProgress()
+                        else Text(posterBytes?.let {
+                            if (it == 0L) "0 MB" else if (it < POSTER_MB / 10) "< 0.1 MB"
+                            else String.format(java.util.Locale.getDefault(), "%.1f MB", it.toDouble() / POSTER_MB)
+                        } ?: "—", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    },
+                )
+                BasicComponent(
+                    title = "清理全部图片缓存",
                     enabled = !clearing,
                     onClick = clearCache,
                     startAction = { PreferenceIcon(MiuixIcons.Symbol.Clear) },
-                    endActions = { if (clearing) ClearingProgress() },
                 )
             }
             PreferenceGroup("账号") {

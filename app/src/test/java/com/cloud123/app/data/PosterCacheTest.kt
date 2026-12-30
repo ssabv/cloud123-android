@@ -1,0 +1,75 @@
+package com.cloud123.app.data
+
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class PosterCacheTest {
+    @get:Rule val temp = TemporaryFolder()
+
+    @Test fun validatesCustomMegabytesWithoutOverflow() {
+        for (value in listOf("", "-1", "0", "1.5", "8193", "9999999999999")) assertNull(posterLimitMb(value))
+        assertEquals(1, posterLimitMb("1"))
+        assertEquals(512, posterLimitMb("512"))
+        assertEquals(8589934592L, requireNotNull(posterLimitMb("8192")) * POSTER_MB)
+    }
+
+    @Test fun diskHitsSurviveResizingAndEvictionAndClearAreEffective() {
+        val requests = AtomicInteger()
+        val bytes = ByteArray(600 * 1024) { 1 }
+        ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).use { server ->
+            val worker = thread(isDaemon = true) {
+                while (!server.isClosed) {
+                    val socket = try { server.accept() } catch (_: java.net.SocketException) { break }
+                    socket.use {
+                        val input = it.getInputStream().bufferedReader()
+                        val path = input.readLine().split(" ")[1]
+                        while (!input.readLine().isNullOrEmpty()) Unit
+                        requests.incrementAndGet()
+                        val type = if (path == "/error") "text/html" else "image/webp"
+                        val output = it.getOutputStream()
+                        output.write(("HTTP/1.1 200 OK\r\nContent-Type: $type\r\nContent-Length: ${bytes.size}\r\n" +
+                            "Connection: close\r\n\r\n").toByteArray())
+                        output.write(bytes)
+                    }
+                }
+            }
+            val disk = PosterDisk(temp.newFolder(), OkHttpClient(), 2)
+            val host = "http://127.0.0.1:${server.localPort}"
+            fun fetch(path: String) {
+                disk.calls.newCall(Request.Builder().url(host + path).build()).execute().use {
+                    assertEquals(bytes.size, it.body!!.bytes().size)
+                }
+            }
+            fetch("/poster")
+            fetch("/banner")
+            fetch("/poster")
+            assertEquals(2, requests.get())
+            assertTrue(disk.size() > POSTER_MB)
+            disk.resize(1)
+            assertTrue(disk.size() in 1L..POSTER_MB)
+            fetch("/poster")
+            assertEquals(2, requests.get())
+            fetch("/banner")
+            assertEquals(3, requests.get())
+            disk.resize(3)
+            disk.clear()
+            assertEquals(0L, disk.size())
+            fetch("/poster")
+            disk.remove("$host/poster")
+            fetch("/poster")
+            fetch("/error")
+            fetch("/error")
+            assertEquals(7, requests.get())
+            server.close()
+            worker.join(1000)
+        }
+    }
+}

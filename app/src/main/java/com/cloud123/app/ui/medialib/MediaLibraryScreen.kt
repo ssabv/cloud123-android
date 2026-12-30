@@ -97,7 +97,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import coil.imageLoader
+import com.cloud123.app.data.PosterCache
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.cloud123.app.AppGraph
@@ -592,11 +592,6 @@ private fun ContinueCard(row: ContinueItem, onClick: () -> Unit) {
     }
 }
 
-// 仅媒体库公开封面按带尺寸的图片 URL 复用磁盘内容，沿用全局缓存和设置页清理入口。
-private val posterImageLoader by lazy {
-    AppGraph.appContext.imageLoader.newBuilder().respectCacheHeaders(false).build()
-}
-
 @Composable
 private fun MediaPoster(url: String, title: String, onError: () -> Unit = {}) {
     val context = LocalContext.current
@@ -605,20 +600,21 @@ private fun MediaPoster(url: String, title: String, onError: () -> Unit = {}) {
         ImageRequest.Builder(context)
             .data(url)
             .memoryCacheKey(url)
-            .diskCacheKey(url)
             .memoryCachePolicy(CachePolicy.ENABLED)
             .diskCachePolicy(CachePolicy.ENABLED)
             .build()
     }
     AsyncImage(
         model = request,
-        imageLoader = posterImageLoader,
+        imageLoader = PosterCache.loader,
         contentDescription = title,
         contentScale = ContentScale.Crop,
         modifier = Modifier.fillMaxSize(),
         onError = {
             // 200 错误页也可能已写盘，不能让解码失败的响应永久占用此 URL。
-            scope.launch(Dispatchers.IO) { runCatching { posterImageLoader.diskCache?.remove(url) } }
+            if (it.result.throwable !is java.io.IOException && it.result.throwable !is coil.network.HttpException) {
+                scope.launch(Dispatchers.IO) { runCatching { PosterCache.remove(url) } }
+            }
             onError()
         },
     )

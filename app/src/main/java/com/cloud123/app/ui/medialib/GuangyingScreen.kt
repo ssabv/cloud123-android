@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.cloud123.app.AppGraph
 import com.cloud123.app.data.LibraryFile
 import com.cloud123.app.data.lumen.LumenApi
+import com.cloud123.app.data.lumen.LumenCache
 import com.cloud123.app.data.lumen.LumenEntry
 import com.cloud123.app.data.lumen.LumenError
 import com.cloud123.app.data.lumen.LumenIndex
@@ -96,6 +97,8 @@ internal class GuangyingState {
     var access by mutableStateOf(store.load())
         private set
     val session get() = (access as? LumenAccess.Ready)?.session
+    var cache: LumenCache? = session?.let(store::cache)
+        private set
     var share by mutableStateOf<SharedLinkRef?>(null)
     var selection by mutableStateOf<LumenSelection?>(null)
     var index by mutableStateOf<LumenIndex?>(null)
@@ -112,6 +115,7 @@ internal class GuangyingState {
 
     fun confirmGuest() {
         access = store.confirmGuest()
+        cache = session?.let(store::cache)
     }
 
     fun closeDetail() {
@@ -126,6 +130,7 @@ internal class GuangyingState {
         else if (next.guest) store.saveGuestSession(next)
         else store.savePasscodeSession(next)
         access = if (next == null) LumenAccess.Passcode else LumenAccess.Ready(next)
+        cache = next?.let(store::cache)
         quota = null
         closeDetail()
         index = null
@@ -194,8 +199,13 @@ internal fun GuangyingScreen(
         loading = true
         state.error = ""
         try {
-            state.index = state.api.index(session, state.index)
+            val cache = state.cache
+            if (state.index == null) state.index = cache?.index(session.guest)
+            val previous = state.index
+            val updated = state.api.index(session, previous)
+            state.index = updated
             state.loadedAt = System.currentTimeMillis()
+            if (updated !== previous) cache?.saveIndex(updated)
             if (session.guest && state.quota == null) {
                 try {
                     state.quota = state.api.guestQuota(session)
@@ -450,10 +460,20 @@ private fun GuangyingDetail(
     LaunchedEffect(entry.id, session) {
         if (state.detail != null) return@LaunchedEffect
         try {
-            state.detail = state.api.detail(session, entry)
+            val cache = state.cache
+            val cached = cache?.detail(entry.id)
+            if (cached != null) state.detail = cached
+            val updated = state.api.detail(session, entry)
+            state.detail = updated
+            if (updated != cached) cache?.saveDetail(updated)
         } catch (e: Exception) {
-            detailError = state.failure(e, "详情加载失败，已显示海报墙中的信息")
+            detailError = state.failure(e, "详情更新失败，已保留现有信息")
         }
+    }
+
+    var cachedEpisodes by remember(entry.id, session) { mutableStateOf(emptyList<LibraryFile>()) }
+    LaunchedEffect(entry.id, session) {
+        if (state.selection == null) cachedEpisodes = state.cache?.episodes(entry.id).orEmpty()
     }
 
     // 仅给已打开且缺少横幅的详情补图，不按标题猜测，也不阻塞播放。
@@ -483,16 +503,29 @@ private fun GuangyingDetail(
         if (session.guest) state.quota = state.api.quota
     }
 
-    fun play(file: LibraryFile? = null) {
+    fun play(file: LibraryFile? = null, refreshEpisodes: Boolean = false) {
         if (progress.isNotEmpty()) return
+        // 缓存只用于选集展示。选中后重新核对文件，打开列表不消耗新的游客额度。
+        if (!refreshEpisodes && file == null && state.selection == null && cachedEpisodes.size > 1) {
+            picking = true
+            return
+        }
         progress = "读取中…"
         error = ""
         picking = false
         scope.launch {
             try {
-                val options = state.selection ?: state.playback.prepare(detail, share()).also { state.selection = it }
-                val target = file ?: options.videos.singleOrNull()
+                val options = state.selection ?: state.playback.prepare(detail, share()).also {
+                    state.selection = it
+                    state.cache?.saveEpisodes(it)
+                }
+                val target = when {
+                    refreshEpisodes -> null
+                    file == null -> options.videos.singleOrNull()
+                    else -> options.matchEpisode(file)
+                }
                 if (target == null) {
+                    if (file != null) error = "分享内容已更新，请重新选择剧集"
                     picking = true
                 } else {
                     ensureActive()
@@ -530,7 +563,8 @@ private fun GuangyingDetail(
     val posterPath = if (state.posterFailures.blocked(lumenImage(item.posterPath, "w342"))) {
         entry.item.posterPath
     } else item.posterPath
-    val multiple = state.selection?.let { it.videos.size > 1 } ?: (detail.fileCount > 1 || item.mediaType == "tv")
+    val multiple = state.selection?.let { it.videos.size > 1 }
+        ?: (cachedEpisodes.size > 1 || detail.fileCount > 1 || item.mediaType == "tv")
     Box(modifier.fillMaxSize().background(MiuixTheme.colorScheme.background)) {
         MediaDetailContent(
             item = item.copy(posterPath = posterPath),
@@ -572,11 +606,14 @@ private fun GuangyingDetail(
             }
         }
         if (picking) {
-            val options = state.selection ?: return@Box
+            val videos = state.selection?.videos ?: cachedEpisodes
             AppSheet(onDismiss = { picking = false }) {
                 Text("选择要播放的视频", fontSize = FontSize.title, fontWeight = FontWeight.Bold)
+                if (state.selection == null) {
+                    TextButton("刷新选集", onClick = { play(refreshEpisodes = true) }, modifier = Modifier.fillMaxWidth())
+                } else if (error.isNotEmpty()) PageMessage(error)
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
-                    items(options.videos, key = { it.id }) { file -> EpisodeRow(file, null) { play(file) } }
+                    items(videos, key = { it.id }) { file -> EpisodeRow(file, null) { play(file) } }
                 }
             }
         }

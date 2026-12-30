@@ -18,6 +18,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeToSequence
 
 /** 仅复用媒体库的展示模型。远端 ID 和分享文件 ID 都不能当作自己的云盘 ID。 */
+@kotlinx.serialization.Serializable
 internal data class LumenEntry(
     val id: String,
     val item: LibraryItem,
