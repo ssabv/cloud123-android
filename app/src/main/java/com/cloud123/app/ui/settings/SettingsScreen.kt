@@ -81,6 +81,7 @@ import com.cloud123.app.data.POSTER_MB
 import com.cloud123.app.data.posterLimitMb
 import top.yukonga.miuix.kmp.basic.TextField
 import com.cloud123.app.BuildConfig
+import com.cloud123.app.AppGraph
 import com.cloud123.app.core.AppearanceStore
 import com.cloud123.app.core.ThemeMode
 import com.cloud123.app.ui.theme.Control
@@ -175,43 +176,47 @@ fun SettingsScreen(
             updateError = ""
             scope.launch {
                 try {
-                    val destination = File(context.cacheDir, "updates/${update.asset}")
-                    val file = updateRepository.download(update, updateSources, destination) { downloaded, total ->
-                        downloadProgress.value = DownloadProgress(downloaded, total)
-                    }
-                    // 更新包也保存到 Download/123云盘，再从那里拉起安装；保存失败直接报错重试，不回退缓存。
-                    val uri = withContext(Dispatchers.IO) {
-                        PublicDownloads.export(context, file, update.asset)
-                    }
-                    // 给了所有文件权限时 export 返回 file://，直接塞进 Intent 会 FileUriExposedException；
-                    // 必须经 FileProvider 转 content:// 再授权给安装器，转换失败回退缓存里的更新包。
-                    val installUri = if (uri.scheme == "file") {
-                        runCatching {
-                            androidx.core.content.FileProvider.getUriForFile(
-                                context,
-                                context.packageName + ".fileprovider",
-                                File(uri.path.orEmpty()),
-                            )
-                        }.getOrElse {
-                            androidx.core.content.FileProvider.getUriForFile(
-                                context,
-                                context.packageName + ".fileprovider",
-                                file,
-                            )
+                    AppGraph.updateCache.stage { destination ->
+                        val file = updateRepository.download(update, updateSources, destination) { downloaded, total ->
+                            downloadProgress.value = DownloadProgress(downloaded, total)
                         }
-                    } else {
-                        uri
+                        // 更新包也保存到 Download/123云盘，再从那里拉起安装；保存失败直接报错重试，不回退缓存。
+                        val uri = withContext(Dispatchers.IO) {
+                            PublicDownloads.export(context, file, update.asset)
+                        }
+                        // 给了所有文件权限时 export 返回 file://，直接塞进 Intent 会 FileUriExposedException；
+                        // 必须经 FileProvider 转 content:// 再授权给安装器，转换失败回退缓存里的更新包。
+                        var fromCache = false
+                        val installUri = if (uri.scheme == "file") {
+                            runCatching {
+                                androidx.core.content.FileProvider.getUriForFile(
+                                    context,
+                                    context.packageName + ".fileprovider",
+                                    File(uri.path.orEmpty()),
+                                )
+                            }.getOrElse {
+                                fromCache = true
+                                androidx.core.content.FileProvider.getUriForFile(
+                                    context,
+                                    context.packageName + ".fileprovider",
+                                    file,
+                                )
+                            }
+                        } else {
+                            uri
+                        }
+                        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                            setDataAndType(installUri, "application/vnd.android.package-archive")
+                            clipData = android.content.ClipData.newRawUri("APK", installUri)
+                            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        val chooser = android.content.Intent.createChooser(intent, "选择用什么应用打开 APK").apply {
+                            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(chooser)
+                        fromCache
                     }
-                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
-                        setDataAndType(installUri, "application/vnd.android.package-archive")
-                        clipData = android.content.ClipData.newRawUri("APK", installUri)
-                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    val chooser = android.content.Intent.createChooser(intent, "选择用什么应用打开 APK").apply {
-                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    context.startActivity(chooser)
                     availableUpdate = null
                 } catch (cancel: kotlinx.coroutines.CancellationException) {
                     throw cancel

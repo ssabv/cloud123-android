@@ -163,6 +163,7 @@ object AppGraph {
         synchronized(downloadStores) { downloadStores.values.toList() }.flatMap { it.activeManagedTasks() }
     internal fun pauseUploadTasks() { synchronized(uploadStores) { uploadStores.values.toList() }.forEach { it.pauseAll() } }
     internal fun pauseDownloadTasks() { synchronized(downloadStores) { downloadStores.values.toList() }.forEach { it.pauseAll() } }
+    internal val updateCache by lazy { com.cloud123.app.data.UpdateCache(appContext.cacheDir, BuildConfig.VERSION_CODE) }
     val http get() = Http.client
 }
 
@@ -182,6 +183,7 @@ class Cloud123App : Application() {
         }
         com.cloud123.app.core.LegacyOpenPlatformCleanup.run(this)
         AppGraph.init(this)
+        AppGraph.updateCache.onStartup()
         com.cloud123.app.core.AppearanceStore.init(this)
         com.cloud123.app.data.LocalLibraryStore.init(this)
         com.cloud123.app.core.PlayerSettings.init(this)
