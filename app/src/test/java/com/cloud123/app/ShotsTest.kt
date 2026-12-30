@@ -55,7 +55,7 @@ class ShotsTest {
     private fun shot(name: String, content: @androidx.compose.runtime.Composable () -> Unit) {
         rule.setContent { Cloud123Theme { Box(Modifier.size(412.dp, 915.dp)) { content() } } }
         rule.waitForIdle()
-        Thread.sleep(850)
+        Thread.sleep(900)
         rule.waitForIdle()
         val bmp = rule.onRoot().captureToImage().asAndroidBitmap()
         val dir = File("shots").apply { mkdirs() }
