@@ -68,7 +68,7 @@ class FrontendRegressionTest {
     @Test fun renamePreviewExplainsWhyExecutionIsUnavailable() {
         assertEquals("正在计算预览…", renamePreviewHint(false, "", noRules = true, changes = 0))
         assertEquals("预览失败，名称重复", renamePreviewHint(true, "名称重复", noRules = false, changes = 0))
-        assertEquals("添加规则后即可执行重命名", renamePreviewHint(true, "", noRules = true, changes = 1))
+        assertEquals("取消勾选可跳过文件，点铅笔可单独编辑", renamePreviewHint(true, "", noRules = true, changes = 1))
         assertEquals("名称没有变化，请调整规则或勾选项目", renamePreviewHint(true, "", noRules = false, changes = 0))
         assertEquals("2 项将改名，可取消勾选或单独编辑", renamePreviewHint(true, "", noRules = false, changes = 2))
     }

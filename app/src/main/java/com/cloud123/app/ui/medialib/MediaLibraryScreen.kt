@@ -762,7 +762,7 @@ internal fun LibraryFilters(filter: String, onFilter: (String) -> Unit) {
     val filters = listOf("all", "movie", "tv", GUANGYING_FILTER)
     val labels = listOf("全部", "电影", "剧集", "光影阁")
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Space.md, vertical = Space.xs)) {
-        val minimumTab = with(LocalDensity.current) { (FontSize.body * 3).toDp() } + Space.md
+        val minimumTab = with(LocalDensity.current) { FontSize.body.toDp() * 3 } + Space.md
         if (maxWidth >= minimumTab * labels.size) {
             TabRowWithContour(
                 tabs = labels,

@@ -641,7 +641,7 @@ private val RENAME_PRESETS = listOf(
 internal fun renamePreviewHint(ready: Boolean, error: String, noRules: Boolean, changes: Int): String = when {
     !ready -> "正在计算预览…"
     error.isNotEmpty() -> "预览失败，$error"
-    noRules -> "添加规则后即可执行重命名"
+    noRules -> "取消勾选可跳过文件，点铅笔可单独编辑"
     changes == 0 -> "名称没有变化，请调整规则或勾选项目"
     else -> "$changes 项将改名，可取消勾选或单独编辑"
 }

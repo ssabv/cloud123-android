@@ -269,7 +269,7 @@ internal fun PasswordSettingsContent(
                     }
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val stack = maxWidth < with(LocalDensity.current) { (FontSize.body * 11).toDp() } + 80.dp
+                    val stack = maxWidth < with(LocalDensity.current) { FontSize.body.toDp() * 11 } + 80.dp
                     val codeInput: @Composable (Modifier) -> Unit = { modifier ->
                         TextField(
                             value = code,
@@ -312,16 +312,21 @@ internal fun PasswordSettingsContent(
 
         PreferenceGroup("新密码") {
             Column(Modifier.padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+                Text(
+                    "密码长度为 6 至 16 位",
+                    fontSize = FontSize.sub, lineHeight = 20.sp,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
                 PasswordField(
                     value = password,
-                    placeholder = "新密码（6–16 位）",
+                    placeholder = "输入新密码",
                     imeAction = ImeAction.Next,
                     enabled = !submitting,
                     onValueChange = onPassword,
                 )
                 PasswordField(
                     value = confirm,
-                    placeholder = "再次输入新密码",
+                    placeholder = "确认新密码",
                     imeAction = ImeAction.Done,
                     enabled = !submitting,
                     onValueChange = onConfirm,
